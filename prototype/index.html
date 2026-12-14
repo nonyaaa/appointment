@@ -1,0 +1,266 @@
+<title>Slotwise</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: one centered column. Three stacked step panels, locked until the previous step is done. */
+:root {
+  --bg: #f5f7f9;
+  --surface: #ffffff;
+  --fg: #12202b;
+  --muted: #5b6b78;
+  --line: #dce3e8;
+  --accent: #0e6b73;
+  --accent-fg: #ffffff;
+  --accent-soft: #e0f1f2;
+  --danger: #b3261e;
+  --ok: #1b7a43;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e151b; --surface: #16202a; --fg: #e8eef2; --muted: #93a4b1; --line: #263341;
+    --accent: #4cc2c9; --accent-fg: #06222a; --accent-soft: #12323a; --danger: #ff8a80; --ok: #6fd69a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e151b; --surface: #16202a; --fg: #e8eef2; --muted: #93a4b1; --line: #263341;
+  --accent: #4cc2c9; --accent-fg: #06222a; --accent-soft: #12323a; --danger: #ff8a80; --ok: #6fd69a;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5; }
+h1, h2 { font-family: var(--font-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+button, input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.top { border-bottom: 1px solid var(--line); background: var(--surface); padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.top-inner { max-width: 880px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { font-family: var(--font-display); font-weight: 700; font-size: 20px; display: flex; align-items: center; gap: 8px; }
+.brand-mark { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); display: inline-block; position: relative; }
+.brand-mark::after { content: ""; position: absolute; left: 5px; right: 5px; top: 9px; height: 4px; border-radius: 2px; background: var(--accent-fg); }
+.tabs { display: flex; gap: 4px; }
+.tab { border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+.tab:hover { color: var(--fg); }
+.tab[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+.wrap { max-width: 880px; margin: 0 auto; padding-block: 28px 56px; display: grid; gap: 20px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 28px; }
+.lede { color: var(--muted); max-width: 60ch; margin: 6px 0 0; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: grid; gap: 14px; min-width: 0; }
+.panel[data-locked="true"] { opacity: 0.55; pointer-events: none; }
+.panel-head { display: flex; align-items: baseline; gap: 10px; }
+.panel-head h2 { font-size: 18px; }
+.step { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+
+.svc-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.svc { text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 14px; cursor: pointer; display: grid; gap: 4px; }
+.svc:hover { border-color: var(--accent); }
+.svc[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.svc-name { font-weight: 600; }
+.svc-meta { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.dates { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
+.date-chip { flex: 0 0 auto; width: 60px; text-align: center; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 8px 0; cursor: pointer; display: grid; }
+.date-chip small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+.date-chip strong { font-family: var(--font-display); font-size: 20px; font-variant-numeric: tabular-nums; }
+.date-chip:hover { border-color: var(--accent); }
+.date-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.date-chip[aria-pressed="true"] small { color: inherit; opacity: 0.85; }
+
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.slot { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 9px 0; cursor: pointer; font-variant-numeric: tabular-nums; }
+.slot:hover { border-color: var(--accent); }
+.slot[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.empty { color: var(--muted); margin: 0; }
+
+.fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.field { display: grid; gap: 4px; min-width: 0; }
+.field.full { grid-column: 1 / -1; }
+.field label { font-size: 13px; font-weight: 500; }
+.field input, .field textarea { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+.field textarea { min-height: 80px; resize: vertical; }
+
+.btn { border: 0; background: var(--accent); color: var(--accent-fg); border-radius: 8px; padding: 11px 18px; font-weight: 600; cursor: pointer; }
+.btn:hover { filter: brightness(1.06); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+.btn.small { padding: 6px 12px; font-size: 13px; }
+.actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.error { color: var(--danger); margin: 0; }
+
+.summary { background: var(--accent-soft); border-radius: 10px; padding: 12px 14px; font-size: 14px; }
+.code { font-family: var(--font-display); font-size: 30px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
+.badge { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; background: var(--accent-soft); color: var(--accent); }
+.badge.cancelled { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
+.badge.completed { background: transparent; border: 1px solid var(--ok); color: var(--ok); }
+.muted { color: var(--muted); }
+.note { font-size: 13px; color: var(--muted); }
+
+.table-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 640px; }
+th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+td { font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<header class="top">
+  <div class="top-inner">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Slotwise</div>
+    <div class="tabs" role="group" aria-label="View">
+      <button class="tab" id="tab-book" data-view="book" aria-pressed="true">Book</button>
+      <button class="tab" id="tab-staff" data-view="staff" aria-pressed="false">Staff</button>
+    </div>
+  </div>
+</header>
+<main class="wrap" id="app"></main>
+
+<script>
+const SERVICES = [
+  { id: 1, name: "Initial consultation", desc: "First visit. We go through your history and goals.", dur: 45, price: 60 },
+  { id: 2, name: "Follow-up visit", desc: "A shorter check-in for existing clients.", dur: 30, price: 40 },
+  { id: 3, name: "Extended session", desc: "A full hour for in-depth work.", dur: 60, price: 85 }
+];
+const OPEN = 9 * 60, CLOSE = 17 * 60, STEP = 30;
+const pad = n => String(n).padStart(2, "0");
+const iso = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const mm = m => pad(Math.floor(m / 60)) + ":" + pad(m % 60);
+const fmtTime = hhmm => { const [h, m] = hhmm.split(":").map(Number); return (h % 12 || 12) + ":" + pad(m) + " " + (h >= 12 ? "PM" : "AM"); };
+const fmtDate = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }); };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const code = () => { const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = ""; for (let i = 0; i < 6; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
+
+const now = new Date();
+const DAYS = Array.from({ length: 14 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i));
+
+let nextId = 100;
+const bookings = [
+  { id: 1, code: "K7M2QD", date: iso(DAYS[1]), start: 10 * 60, end: 10 * 60 + 45, svc: "Initial consultation", name: "Sample Client A", email: "client.a@example.com", status: "confirmed" },
+  { id: 2, code: "R4T9XB", date: iso(DAYS[1]), start: 13 * 60, end: 13 * 60 + 30, svc: "Follow-up visit", name: "Sample Client B", email: "client.b@example.com", status: "confirmed" },
+  { id: 3, code: "W3N8PL", date: iso(DAYS[2]), start: 9 * 60 + 30, end: 10 * 60 + 30, svc: "Extended session", name: "Sample Client C", email: "client.c@example.com", status: "confirmed" }
+];
+
+const S = { view: "book", serviceId: null, date: null, time: null, form: { name: "", email: "", phone: "", notes: "" }, error: "", confirmed: null };
+
+function slotsFor(dateStr, dur) {
+  const d = new Date(dateStr + "T00:00:00");
+  if (d.getDay() === 0) return [];
+  const isToday = dateStr === iso(now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const out = [];
+  for (let t = OPEN; t + dur <= CLOSE; t += STEP) {
+    if (isToday && t <= nowMin) continue;
+    const clash = bookings.some(b => b.date === dateStr && b.status === "confirmed" && b.start < t + dur && b.end > t);
+    if (!clash) out.push(mm(t));
+  }
+  return out;
+}
+
+function render() {
+  document.getElementById("tab-book").setAttribute("aria-pressed", S.view === "book");
+  document.getElementById("tab-staff").setAttribute("aria-pressed", S.view === "staff");
+  document.getElementById("app").innerHTML = S.view === "book" ? (S.confirmed ? viewConfirmed() : viewBook()) : viewStaff();
+}
+
+function viewBook() {
+  const svc = SERVICES.find(s => s.id === S.serviceId);
+  const slots = svc && S.date ? slotsFor(S.date, svc.dur) : [];
+  return `
+  <div><h1>Book an appointment</h1>
+    <p class="lede">Choose a service, pick a time that suits you, and get a confirmation code right away.</p></div>
+
+  <section class="panel">
+    <div class="panel-head"><span class="step">Step 1</span><h2>Choose a service</h2></div>
+    <div class="svc-list">${SERVICES.map(s => `
+      <button type="button" class="svc" data-svc="${s.id}" aria-pressed="${S.serviceId === s.id}">
+        <span class="svc-name">${s.name}</span><span class="muted">${s.desc}</span>
+        <span class="svc-meta">${s.dur} min · $${s.price}</span></button>`).join("")}
+    </div>
+  </section>
+
+  <section class="panel" data-locked="${!svc}">
+    <div class="panel-head"><span class="step">Step 2</span><h2>Pick a day and time</h2></div>
+    <div class="dates">${DAYS.map(d => `
+      <button type="button" class="date-chip" data-date="${iso(d)}" aria-pressed="${S.date === iso(d)}">
+        <small>${d.toLocaleDateString("en-US", { weekday: "short" })}</small><strong>${d.getDate()}</strong>
+        <small>${d.toLocaleDateString("en-US", { month: "short" })}</small></button>`).join("")}
+    </div>
+    ${S.date && slots.length ? `<div class="slots">${slots.map(t => `
+      <button type="button" class="slot" data-time="${t}" aria-pressed="${S.time === t}">${fmtTime(t)}</button>`).join("")}</div>` : ""}
+    ${S.date && !slots.length ? `<p class="empty">No times left on this day. Try another date.</p>` : ""}
+  </section>
+
+  <form class="panel" id="book-form" data-locked="${!S.time}">
+    <div class="panel-head"><span class="step">Step 3</span><h2>Your details</h2></div>
+    <div class="fields">
+      <div class="field"><label for="f-name">Full name</label><input id="f-name" data-f="name" required autocomplete="name" value="${esc(S.form.name)}"></div>
+      <div class="field"><label for="f-email">Email</label><input id="f-email" data-f="email" type="email" required autocomplete="email" value="${esc(S.form.email)}"></div>
+      <div class="field"><label for="f-phone">Phone (optional)</label><input id="f-phone" data-f="phone" type="tel" autocomplete="tel" value="${esc(S.form.phone)}"></div>
+      <div class="field full"><label for="f-notes">Notes (optional)</label><textarea id="f-notes" data-f="notes">${esc(S.form.notes)}</textarea></div>
+    </div>
+    ${svc && S.date && S.time ? `<div class="summary">${svc.name}, ${fmtDate(S.date)} at ${fmtTime(S.time)} (${svc.dur} min)</div>` : ""}
+    ${S.error ? `<p class="error" role="alert">${esc(S.error)}</p>` : ""}
+    <div class="actions"><button class="btn" type="submit" ${S.time ? "" : "disabled"}>Confirm appointment</button></div>
+    <p class="note">Prototype only: bookings live in this page and reset on reload.</p>
+  </form>`;
+}
+
+function viewConfirmed() {
+  const c = S.confirmed;
+  return `<section class="panel" aria-live="polite">
+    <span class="badge" style="justify-self:start">Confirmed</span>
+    <h1>You are booked, ${esc(c.name.split(" ")[0])}.</h1>
+    <p class="lede">${c.svc} on ${fmtDate(c.date)}, ${fmtTime(mm(c.start))} to ${fmtTime(mm(c.end))}.</p>
+    <div class="summary">Your booking code<div class="code">${c.code}</div>Keep it to cancel or change this appointment.</div>
+    <div class="actions"><button class="btn" data-action="again">Book another</button>
+      <button class="btn ghost" data-view="staff">See it in the staff view</button></div>
+  </section>`;
+}
+
+function viewStaff() {
+  const rows = bookings.slice().sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
+  return `<div class="actions" style="justify-content:space-between"><h1>Appointments</h1></div>
+  <section class="panel"><div class="table-scroll"><table>
+    <thead><tr><th>When</th><th>Client</th><th>Service</th><th>Code</th><th>Status</th><th></th></tr></thead>
+    <tbody>${rows.map(r => `<tr>
+      <td>${fmtDate(r.date)}<br><span class="muted">${fmtTime(mm(r.start))} to ${fmtTime(mm(r.end))}</span></td>
+      <td>${esc(r.name)}<br><span class="muted">${esc(r.email)}</span></td>
+      <td>${r.svc}</td><td>${r.code}</td>
+      <td><span class="badge ${r.status}">${r.status}</span></td>
+      <td>${r.status === "confirmed" ? `<div class="actions">
+        <button class="btn ghost small" data-complete="${r.id}">Complete</button>
+        <button class="btn ghost small" data-cancel="${r.id}">Cancel</button></div>` : ""}</td></tr>`).join("")}
+    </tbody></table></div></section>`;
+}
+
+const app = document.getElementById("app");
+document.addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.view) { S.view = t.dataset.view; render(); return; }
+  if (t.dataset.svc) { S.serviceId = +t.dataset.svc; S.time = null; S.error = ""; render(); return; }
+  if (t.dataset.date) { S.date = t.dataset.date; S.time = null; S.error = ""; render(); return; }
+  if (t.dataset.time) { S.time = t.dataset.time; S.error = ""; render(); return; }
+  if (t.dataset.action === "again") { Object.assign(S, { serviceId: null, date: null, time: null, confirmed: null, error: "", form: { name: "", email: "", phone: "", notes: "" } }); render(); return; }
+  if (t.dataset.cancel) { bookings.find(b => b.id === +t.dataset.cancel).status = "cancelled"; render(); return; }
+  if (t.dataset.complete) { bookings.find(b => b.id === +t.dataset.complete).status = "completed"; render(); }
+});
+app.addEventListener("input", e => { const f = e.target.dataset.f; if (f) S.form[f] = e.target.value; });
+app.addEventListener("submit", e => {
+  e.preventDefault();
+  const svc = SERVICES.find(s => s.id === S.serviceId);
+  if (!svc || !S.date || !S.time) return;
+  if (!slotsFor(S.date, svc.dur).includes(S.time)) { S.error = "That time was just taken. Please pick another slot."; S.time = null; render(); return; }
+  const [h, m] = S.time.split(":").map(Number), start = h * 60 + m;
+  const b = { id: nextId++, code: code(), date: S.date, start, end: start + svc.dur, svc: svc.name, name: S.form.name.trim(), email: S.form.email.trim(), status: "confirmed" };
+  bookings.push(b); S.confirmed = b; render();
+});
+render();
+</script>
