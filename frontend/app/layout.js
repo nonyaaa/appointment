@@ -1,6 +1,7 @@
 import "./globals.css";
 import Link from "next/link";
 import ThemeToggle from "../components/ThemeToggle";
+import BackButton from "../components/BackButton";
 
 export const metadata = {
   title: "Slotwise",
@@ -32,6 +33,7 @@ export default function RootLayout({ children }) {
               Slotwise
             </Link>
             <nav className="nav" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <BackButton />
               <Link href="/manage">Manage booking</Link>
               <Link href="/admin">Staff</Link>
               <ThemeToggle />
