@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Calendar from "../components/Calendar";
 import { api, formatDateLong, formatPrice, formatTime, toISODate } from "../lib/api";
 
@@ -11,6 +11,8 @@ export default function BookingPage() {
   const [organizations, setOrganizations] = useState([]);
   const [selectedFacility, setSelectedFacility] = useState(null);
   const [selectedOrg, setSelectedOrg] = useState(null);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [search, setSearch] = useState("");
 
   const [services, setServices] = useState([]);
   const [days, setDays] = useState([]);
@@ -113,16 +115,29 @@ export default function BookingPage() {
     setPartySize(1);
   }
 
-  function backToFacilities() {
-    setSelectedFacility(null);
+  function backToCompanies() {
     setSelectedOrg(null);
     reset();
   }
 
-  function backToOrganizations() {
+  function chooseFacility(f) {
+    setSelectedFacility(f);
     setSelectedOrg(null);
     reset();
+    setSearch("");
+    setCategoriesOpen(false);
   }
+
+  const filteredOrgs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return organizations;
+    return organizations.filter(
+      (o) =>
+        o.name.toLowerCase().includes(q) ||
+        (o.description || "").toLowerCase().includes(q) ||
+        (o.location || "").toLowerCase().includes(q)
+    );
+  }, [organizations, search]);
 
   if (confirmed) {
     return (
@@ -149,59 +164,188 @@ export default function BookingPage() {
     );
   }
 
-  // Step 0: choose a facility
-  if (!selectedFacility) {
-    return (
-      <main className="wrap">
-        <div>
-          <h1>Book an appointment</h1>
-          <p className="lede">Choose a facility to see the organizations available there.</p>
-        </div>
-        <section className="panel">
-          <div className="panel-head">
-            <span className="step">Step 1</span>
-            <h2>Choose a facility</h2>
-          </div>
-          <div className="org-grid">
-            {facilities.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                className="org-card"
-                onClick={() => setSelectedFacility(f)}
-              >
-                <span className="org-name">{f.name}</span>
-                <span className="muted">{f.description}</span>
-              </button>
-            ))}
-          </div>
-          {error && <p className="error" role="alert">{error}</p>}
-        </section>
-      </main>
-    );
-  }
-
-  // Step 1: choose an organization (card model)
-  if (!selectedOrg) {
+  // Booking flow after selecting an organization
+  if (selectedOrg) {
     return (
       <main className="wrap">
         <div>
           <h1>Book an appointment</h1>
           <p className="lede">
-            {selectedFacility.name} — choose an organization.
+            {selectedFacility?.name} → {selectedOrg.name}
           </p>
         </div>
         <div className="actions" style={{ marginBottom: 12 }}>
-          <button className="btn ghost small" onClick={backToFacilities}>Back to facilities</button>
+          <button className="btn ghost small" onClick={backToCompanies}>
+            Back to companies
+          </button>
         </div>
+
         <section className="panel">
           <div className="panel-head">
-            <span className="step">Step 2</span>
-            <h2>Choose an organization</h2>
+            <span className="step">Step 1</span>
+            <h2>Choose a service</h2>
           </div>
-          {orgsLoading && <p className="muted">Loading organizations...</p>}
+          <div className="svc-list">
+            {services.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className="svc"
+                aria-pressed={serviceId === s.id}
+                onClick={() => setServiceId(s.id)}
+              >
+                <span className="svc-name">{s.name}</span>
+                <span className="muted">{s.description}</span>
+                <span className="svc-meta">
+                  {s.durationMin} min · {formatPrice(s.priceCents)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="panel" data-locked={!serviceId}>
+          <div className="panel-head">
+            <span className="step">Step 2</span>
+            <h2>Pick a day and time</h2>
+          </div>
+          <Calendar selected={date} onSelect={setDate} />
+          {date && (
+            <div className="slots" role="group" aria-label="Time">
+              {slots.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className="slot"
+                  aria-pressed={time === t}
+                  onClick={() => setTime(t)}
+                >
+                  {formatTime(t)}
+                </button>
+              ))}
+            </div>
+          )}
+          {date && !slotsLoading && slots.length === 0 && (
+            <p className="empty">No times left on this day. Try another date.</p>
+          )}
+        </section>
+
+        <form className="panel" data-locked={!time} onSubmit={submit}>
+          <div className="panel-head">
+            <span className="step">Step 3</span>
+            <h2>Your details</h2>
+          </div>
+          <div className="fields">
+            <div className="field">
+              <label htmlFor="name">Full name</label>
+              <input id="name" required value={form.name} onChange={update("name")} autoComplete="name" />
+            </div>
+            <div className="field">
+              <label htmlFor="email">Email</label>
+              <input id="email" type="email" required value={form.email} onChange={update("email")} autoComplete="email" />
+            </div>
+            <div className="field">
+              <label htmlFor="phone">Phone (optional)</label>
+              <input id="phone" type="tel" value={form.phone} onChange={update("phone")} autoComplete="tel" />
+            </div>
+            <div className="field full">
+              <label htmlFor="notes">Notes (optional)</label>
+              <textarea id="notes" value={form.notes} onChange={update("notes")} />
+            </div>
+            <div className="field">
+              <label htmlFor="party">Party size</label>
+              <select id="party" value={partySize} onChange={(e) => setPartySize(Number(e.target.value))}>
+                {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={n}>
+                    {n} {n === 1 ? "person" : "people"}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          {service && date && time && (
+            <div className="summary">
+              {service.name}, {formatDateLong(date)} at {formatTime(time)} ({service.durationMin} min)
+            </div>
+          )}
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="actions">
+            <button className="btn" type="submit" disabled={saving || !time}>
+              {saving ? "Booking..." : "Confirm appointment"}
+            </button>
+          </div>
+        </form>
+      </main>
+    );
+  }
+
+  // Category sidebar + companies
+  return (
+    <div className="browse">
+      <aside className="sidebar">
+        <button
+          type="button"
+          className="sidebar-toggle"
+          onClick={() => setCategoriesOpen((o) => !o)}
+          aria-expanded={categoriesOpen}
+        >
+          Choose a category
+        </button>
+        {categoriesOpen && (
+          <div className="sidebar-list">
+            {facilities.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className="sidebar-item"
+                aria-pressed={selectedFacility?.id === f.id}
+                onClick={() => chooseFacility(f)}
+              >
+                {f.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </aside>
+
+      <main className="wrap" style={{ flex: 1, minWidth: 0 }}>
+        <div>
+          <h1>Book an appointment</h1>
+          <p className="lede">
+            {selectedFacility
+              ? `${selectedFacility.name} — choose a company.`
+              : "Choose a category on the left to see companies."}
+          </p>
+        </div>
+
+        <section className="panel">
+          <div className="panel-head">
+            <span className="step">Search</span>
+            <h2>Find a company</h2>
+          </div>
+          <div className="field">
+            <input
+              type="search"
+              placeholder="Search by name, service or location"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              disabled={!selectedFacility}
+            />
+          </div>
+        </section>
+
+        <section className="panel">
+          <div className="panel-head">
+            <span className="step">Companies</span>
+            <h2>{selectedFacility ? selectedFacility.name : "Select a category"}</h2>
+          </div>
+          {orgsLoading && <p className="muted">Loading companies...</p>}
+          {!selectedFacility && <p className="empty">Choose a category on the left.</p>}
+          {selectedFacility && !orgsLoading && filteredOrgs.length === 0 && (
+            <p className="empty">No companies match your search.</p>
+          )}
           <div className="org-grid">
-            {organizations.map((o) => (
+            {filteredOrgs.map((o) => (
               <button
                 key={o.id}
                 type="button"
@@ -216,121 +360,9 @@ export default function BookingPage() {
               </button>
             ))}
           </div>
-          {!orgsLoading && organizations.length === 0 && (
-            <p className="empty">No organizations available here yet.</p>
-          )}
           {error && <p className="error" role="alert">{error}</p>}
         </section>
       </main>
-    );
-  }
-
-  return (
-    <main className="wrap">
-      <div>
-        <h1>Book an appointment</h1>
-        <p className="lede">
-          {selectedFacility.name} → {selectedOrg.name}
-        </p>
-      </div>
-      <div className="actions" style={{ marginBottom: 12 }}>
-        <button className="btn ghost small" onClick={backToOrganizations}>Back to organizations</button>
-        <button className="btn ghost small" onClick={backToFacilities}>Change facility</button>
-      </div>
-
-      <section className="panel">
-        <div className="panel-head">
-          <span className="step">Step 1</span>
-          <h2>Choose a service</h2>
-        </div>
-        <div className="svc-list">
-          {services.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              className="svc"
-              aria-pressed={serviceId === s.id}
-              onClick={() => setServiceId(s.id)}
-            >
-              <span className="svc-name">{s.name}</span>
-              <span className="muted">{s.description}</span>
-              <span className="svc-meta">
-                {s.durationMin} min · {formatPrice(s.priceCents)}
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="panel" data-locked={!serviceId}>
-        <div className="panel-head">
-          <span className="step">Step 2</span>
-          <h2>Pick a day and time</h2>
-        </div>
-        <Calendar selected={date} onSelect={setDate} />
-        {date && (
-          <div className="slots" role="group" aria-label="Time">
-            {slots.map((t) => (
-              <button
-                key={t}
-                type="button"
-                className="slot"
-                aria-pressed={time === t}
-                onClick={() => setTime(t)}
-              >
-                {formatTime(t)}
-              </button>
-            ))}
-          </div>
-        )}
-        {date && !slotsLoading && slots.length === 0 && (
-          <p className="empty">No times left on this day. Try another date.</p>
-        )}
-      </section>
-
-      <form className="panel" data-locked={!time} onSubmit={submit}>
-        <div className="panel-head">
-          <span className="step">Step 3</span>
-          <h2>Your details</h2>
-        </div>
-        <div className="fields">
-          <div className="field">
-            <label htmlFor="name">Full name</label>
-            <input id="name" required value={form.name} onChange={update("name")} autoComplete="name" />
-          </div>
-          <div className="field">
-            <label htmlFor="email">Email</label>
-            <input id="email" type="email" required value={form.email} onChange={update("email")} autoComplete="email" />
-          </div>
-          <div className="field">
-            <label htmlFor="phone">Phone (optional)</label>
-            <input id="phone" type="tel" value={form.phone} onChange={update("phone")} autoComplete="tel" />
-          </div>
-          <div className="field full">
-            <label htmlFor="notes">Notes (optional)</label>
-            <textarea id="notes" value={form.notes} onChange={update("notes")} />
-          </div>
-          <div className="field">
-            <label htmlFor="party">Party size</label>
-            <select id="party" value={partySize} onChange={(e) => setPartySize(Number(e.target.value))}>
-              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                <option key={n} value={n}>{n} {n === 1 ? "person" : "people"}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-        {service && date && time && (
-          <div className="summary">
-            {service.name}, {formatDateLong(date)} at {formatTime(time)} ({service.durationMin} min)
-          </div>
-        )}
-        {error && <p className="error" role="alert">{error}</p>}
-        <div className="actions">
-          <button className="btn" type="submit" disabled={saving || !time}>
-            {saving ? "Booking..." : "Confirm appointment"}
-          </button>
-        </div>
-      </form>
-    </main>
+    </div>
   );
 }
