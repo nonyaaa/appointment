@@ -1,5 +1,6 @@
 import "./globals.css";
 import Link from "next/link";
+import ThemeToggle from "../components/ThemeToggle";
 
 export const metadata = {
   title: "Slotwise",
@@ -8,8 +9,14 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "(function(){try{var t=localStorage.getItem('slotwise-theme');if(!t){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();",
+          }}
+        />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link
@@ -24,9 +31,10 @@ export default function RootLayout({ children }) {
               <span className="brand-mark" aria-hidden="true" />
               Slotwise
             </Link>
-            <nav className="nav">
+            <nav className="nav" style={{ display: "flex", alignItems: "center", gap: 12 }}>
               <Link href="/manage">Manage booking</Link>
               <Link href="/admin">Staff</Link>
+              <ThemeToggle />
             </nav>
           </div>
         </header>
