@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const express = require("express");
 const cors = require("cors");
 const db = require("./db");
+const mailer = require("./mailer");
 
 const PORT = Number(process.env.PORT || 4000);
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "change-me";
@@ -53,14 +54,16 @@ function getService(id) {
   return db.prepare("SELECT * FROM services WHERE id = ? AND active = 1").get(id);
 }
 
-function hasOverlap(date, startMin, endMin) {
-  const row = db
-    .prepare(
-      `SELECT 1 FROM appointments
-       WHERE date = ? AND status = 'confirmed' AND start_min < ? AND end_min > ?
+function hasOverlap(date, startMin, endMin, excludeId) {
+  const sql = excludeId
+    ? `SELECT 1 FROM appointments
+       WHERE date = ? AND status = 'confirmed' AND start_min < ? AND end_min > ? AND id <> ?
        LIMIT 1`
-    )
-    .get(date, endMin, startMin);
+    : `SELECT 1 FROM appointments
+       WHERE date = ? AND status = 'confirmed' AND start_min < ? AND end_min > ?
+       LIMIT 1`;
+  const args = excludeId ? [date, endMin, startMin, excludeId] : [date, endMin, startMin];
+  const row = db.prepare(sql).get(...args);
   return Boolean(row);
 }
 
@@ -86,10 +89,12 @@ const publicAppointment = (row) => ({
   startTime: row.start_time,
   endTime: fromMin(row.end_min),
   service: row.service_name,
+  serviceId: row.service_id,
   name: row.customer_name,
   email: row.email,
   phone: row.phone,
   notes: row.notes,
+  partySize: row.party_size,
   status: row.status,
   createdAt: row.created_at,
 });
@@ -124,8 +129,8 @@ app.get("/api/availability", (req, res) => {
   res.json({ date, slots: freeSlots(date, service.duration_min) });
 });
 
-app.post("/api/appointments", (req, res) => {
-  const { serviceId, date, time, name, email, phone = "", notes = "" } = req.body || {};
+app.post("/api/appointments", async (req, res) => {
+  const { serviceId, date, time, name, email, phone = "", notes = "", partySize = 1 } = req.body || {};
 
   const service = getService(Number(serviceId));
   if (!service) return res.status(400).json({ error: "Choose a service." });
@@ -137,6 +142,7 @@ app.post("/api/appointments", (req, res) => {
   if (!EMAIL_RE.test(String(email || ""))) {
     return res.status(400).json({ error: "Enter a valid email address." });
   }
+  const party = Math.max(1, Math.min(20, Number(partySize) || 1));
 
   const startMin = toMin(time);
   const endMin = startMin + service.duration_min;
@@ -148,8 +154,8 @@ app.post("/api/appointments", (req, res) => {
     const info = db
       .prepare(
         `INSERT INTO appointments
-           (code, service_id, date, start_time, start_min, end_min, customer_name, email, phone, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (code, service_id, date, start_time, start_min, end_min, customer_name, email, phone, notes, party_size)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         code,
@@ -161,7 +167,8 @@ app.post("/api/appointments", (req, res) => {
         String(name).trim(),
         String(email).trim().toLowerCase(),
         String(phone).trim().slice(0, 40),
-        String(notes).trim().slice(0, 500)
+        String(notes).trim().slice(0, 500),
+        party
       );
     return db.prepare(`${SELECT_APPT} WHERE a.id = ?`).get(info.lastInsertRowid);
   });
@@ -176,7 +183,37 @@ app.post("/api/appointments", (req, res) => {
   if (!row) {
     return res.status(409).json({ error: "That time was just taken. Please pick another slot." });
   }
-  res.status(201).json(publicAppointment(row));
+  // Send confirmation email + schedule reminder (non-blocking for response).
+  const appt = {
+    code: row.code,
+    date: row.date,
+    startTime: row.start_time,
+    endTime: fromMin(row.end_min),
+    service: row.service_name,
+    name: row.customer_name,
+    email: row.email,
+    phone: row.phone,
+    notes: row.notes,
+    partySize: row.party_size,
+    durationMin: service.duration_min,
+  };
+  mailer.sendConfirmation(appt)
+    .then(({ reminderId }) => {
+      if (reminderId) db.prepare("UPDATE appointments SET reminder_id = ? WHERE id = ?").run(reminderId, row.id);
+    })
+    .catch((e) => console.error("[mailer] confirmation failed", e));
+  res.status(201).json({ ...publicAppointment(row), emailSent: mailer.hasResend() });
+});
+
+// Customer looks up a booking by code + email.
+app.get("/api/appointments/:code", (req, res) => {
+  const email = String(req.query.email || "").trim().toLowerCase();
+  if (!email) return res.status(400).json({ error: "Email is required." });
+  const row = db
+    .prepare(`${SELECT_APPT} WHERE a.code = ? AND a.email = ?`)
+    .get(String(req.params.code).toUpperCase(), email);
+  if (!row) return res.status(404).json({ error: "No booking matches that code and email." });
+  res.json(publicAppointment(row));
 });
 
 // Customer cancels with their booking code and the email they used.
@@ -187,7 +224,63 @@ app.patch("/api/appointments/:code/cancel", (req, res) => {
     .get(String(req.params.code).toUpperCase(), email);
   if (!row) return res.status(404).json({ error: "No booking matches that code and email." });
   db.prepare("UPDATE appointments SET status = 'cancelled' WHERE id = ?").run(row.id);
+  const appt = {
+    code: row.code, date: row.date, startTime: row.start_time, endTime: fromMin(row.end_min),
+    service: row.service_name, name: row.customer_name, email: row.email, partySize: row.party_size,
+  };
+  mailer.sendCancellation(appt, row.reminder_id).catch((e) => console.error("[mailer] cancel failed", e));
   res.json({ ...publicAppointment(row), status: "cancelled" });
+});
+
+// Customer reschedules with booking code + email.
+app.patch("/api/appointments/:code/reschedule", (req, res) => {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const { date, time } = req.body || {};
+  if (!parseDate(String(date || ""))) return res.status(400).json({ error: "Pick a valid date." });
+  if (!TIME_RE.test(String(time || ""))) return res.status(400).json({ error: "Pick a time." });
+
+  const row = db
+    .prepare(`${SELECT_APPT} WHERE a.code = ? AND a.email = ?`)
+    .get(String(req.params.code).toUpperCase(), email);
+  if (!row) return res.status(404).json({ error: "No booking matches that code and email." });
+  if (row.status !== "confirmed") return res.status(400).json({ error: "Only confirmed appointments can be rescheduled." });
+
+  const service = db.prepare("SELECT * FROM services WHERE id = ?").get(row.service_id);
+  if (!service) return res.status(400).json({ error: "Service not found." });
+
+  const startMin = toMin(time);
+  const endMin = startMin + service.duration_min;
+
+  // closed days / past / hours checks
+  const d = parseDate(date);
+  if (CLOSED_DAYS.includes(d.getDay())) return res.status(400).json({ error: "We are closed that day." });
+  if (date < todayString()) return res.status(400).json({ error: "Cannot book a past date." });
+  if (startMin < OPEN || endMin > CLOSE) return res.status(400).json({ error: "Outside opening hours." });
+  if (date === todayString() && startMin <= nowMinutes()) return res.status(400).json({ error: "That time has passed." });
+
+  if (hasOverlap(date, startMin, endMin, row.id)) {
+    return res.status(409).json({ error: "That time was just taken. Please pick another slot." });
+  }
+
+  const oldDate = row.date;
+  const oldTime = row.start_time;
+  db.prepare(
+    "UPDATE appointments SET date = ?, start_time = ?, start_min = ?, end_min = ?, rescheduled_at = datetime('now') WHERE id = ?"
+  ).run(date, time, startMin, endMin, row.id);
+
+  const updated = db.prepare(`${SELECT_APPT} WHERE a.id = ?`).get(row.id);
+  const appt = {
+    code: updated.code, date: updated.date, startTime: updated.start_time, endTime: fromMin(updated.end_min),
+    service: updated.service_name, name: updated.customer_name, email: updated.email, partySize: updated.party_size,
+    durationMin: service.duration_min,
+  };
+  mailer.sendReschedule(appt, oldDate, oldTime, row.reminder_id)
+    .then((newReminderId) => {
+      if (newReminderId) db.prepare("UPDATE appointments SET reminder_id = ? WHERE id = ?").run(newReminderId, row.id);
+    })
+    .catch((e) => console.error("[mailer] reschedule failed", e));
+
+  res.json({ ...publicAppointment(updated), status: updated.status });
 });
 
 // ---- Admin ----
@@ -201,13 +294,29 @@ function requireAdmin(req, res, next) {
 }
 
 app.get("/api/admin/appointments", requireAdmin, (req, res) => {
-  const { date } = req.query;
-  const rows = date
-    ? db.prepare(`${SELECT_APPT} WHERE a.date = ? ORDER BY a.start_min`).all(String(date))
-    : db
-        .prepare(`${SELECT_APPT} WHERE a.date >= ? ORDER BY a.date, a.start_min`)
-        .all(todayString());
+  const { date, status, serviceId } = req.query;
+  const conds = [];
+  const args = [];
+  if (date) { conds.push("a.date = ?"); args.push(String(date)); }
+  else { conds.push("a.date >= ?"); args.push(todayString()); }
+  if (status && ["confirmed", "cancelled", "completed"].includes(status)) { conds.push("a.status = ?"); args.push(status); }
+  if (serviceId) { conds.push("a.service_id = ?"); args.push(Number(serviceId)); }
+  const sql = `${SELECT_APPT} WHERE ${conds.join(" AND ")} ORDER BY a.date, a.start_min`;
+  const rows = db.prepare(sql).all(...args);
   res.json(rows.map(publicAppointment));
+});
+
+app.get("/api/admin/stats", requireAdmin, (req, res) => {
+  const { date } = req.query;
+  const d = date || todayString();
+  const todayRows = db.prepare(`SELECT status, COUNT(*) AS c FROM appointments WHERE date = ? GROUP BY status`).all(d);
+  const stats = { date: d, confirmed: 0, cancelled: 0, completed: 0, total: 0, upcoming: 0, revenueCents: 0 };
+  for (const r of todayRows) { stats[r.status] = r.c; stats.total += r.c; }
+  const up = db.prepare("SELECT COUNT(*) AS c FROM appointments WHERE date >= ? AND status = 'confirmed'").get(todayString());
+  stats.upcoming = up.c;
+  const rev = db.prepare(`SELECT COALESCE(SUM(s.price_cents * a.party_size),0) AS r FROM appointments a JOIN services s ON s.id=a.service_id WHERE a.date = ? AND a.status IN ('confirmed','completed')`).get(d);
+  stats.revenueCents = rev.r;
+  res.json(stats);
 });
 
 app.patch("/api/admin/appointments/:id", requireAdmin, (req, res) => {
@@ -215,6 +324,7 @@ app.patch("/api/admin/appointments/:id", requireAdmin, (req, res) => {
   if (!["confirmed", "cancelled", "completed"].includes(status)) {
     return res.status(400).json({ error: "Status must be confirmed, cancelled or completed." });
   }
+  const before = db.prepare(`${SELECT_APPT} WHERE a.id = ?`).get(Number(req.params.id));
   try {
     const info = db
       .prepare("UPDATE appointments SET status = ? WHERE id = ?")
@@ -227,6 +337,13 @@ app.patch("/api/admin/appointments/:id", requireAdmin, (req, res) => {
     throw err;
   }
   const row = db.prepare(`${SELECT_APPT} WHERE a.id = ?`).get(Number(req.params.id));
+  if (status === "cancelled" && before && before.status !== "cancelled") {
+    const appt = {
+      code: row.code, date: row.date, startTime: row.start_time, endTime: fromMin(row.end_min),
+      service: row.service_name, name: row.customer_name, email: row.email, partySize: row.party_size,
+    };
+    mailer.sendCancellation(appt, row.reminder_id).catch((e) => console.error("[mailer] cancel failed", e));
+  }
   res.json(publicAppointment(row));
 });
 

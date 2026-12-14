@@ -25,6 +25,7 @@ export default function RootLayout({ children }) {
               Slotwise
             </Link>
             <nav className="nav">
+              <Link href="/manage">Manage booking</Link>
               <Link href="/admin">Staff</Link>
             </nav>
           </div>

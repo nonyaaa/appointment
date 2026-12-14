@@ -9,9 +9,11 @@
     "dev": "node --watch src/server.js"
   },
   "dependencies": {
-    "better-sqlite3": "^11.3.0",
+    "better-sqlite3": "^13.2.0",
     "cors": "^2.8.5",
-    "express": "^4.19.2"
+    "express": "^4.19.2",
+    "ics": "^3.13.0",
+    "resend": "^6.44.0"
   },
   "engines": {
     "node": ">=18"

@@ -21,6 +21,9 @@ CREATE TABLE IF NOT EXISTS appointments (
   email          TEXT    NOT NULL,
   phone          TEXT,
   notes          TEXT,
+  party_size     INTEGER NOT NULL DEFAULT 1,
+  reminder_id    TEXT,
+  rescheduled_at TEXT,
   status         TEXT    NOT NULL DEFAULT 'confirmed'
                  CHECK (status IN ('confirmed', 'cancelled', 'completed')),
   created_at     TEXT    NOT NULL DEFAULT (datetime('now'))

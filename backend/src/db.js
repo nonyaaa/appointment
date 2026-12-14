@@ -18,4 +18,15 @@ if (n === 0) {
   db.exec(fs.readFileSync(path.join(dbDir, "seed.sql"), "utf8"));
 }
 
+// Lightweight migrations for older databases.
+function addColumn(table, column, ddl) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!cols.includes(column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+  }
+}
+addColumn("appointments", "party_size", "INTEGER NOT NULL DEFAULT 1");
+addColumn("appointments", "reminder_id", "TEXT");
+addColumn("appointments", "rescheduled_at", "TEXT");
+
 module.exports = db;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Calendar from "../components/Calendar";
 import { api, formatDateLong, formatPrice, formatTime, toISODate } from "../lib/api";
 
 const DAYS_AHEAD = 14;
@@ -14,6 +15,7 @@ export default function BookingPage() {
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [time, setTime] = useState(null);
   const [form, setForm] = useState({ name: "", email: "", phone: "", notes: "" });
+  const [partySize, setPartySize] = useState(1);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(null);
@@ -62,7 +64,7 @@ export default function BookingPage() {
     setError("");
     setSaving(true);
     try {
-      const booking = await api.post("/api/appointments", { serviceId, date, time, ...form });
+      const booking = await api.post("/api/appointments", { serviceId, date, time, partySize, ...form });
       setConfirmed(booking);
     } catch (err) {
       setError(err.message);
@@ -79,6 +81,7 @@ export default function BookingPage() {
     setTime(null);
     setSlots([]);
     setForm({ name: "", email: "", phone: "", notes: "" });
+    setPartySize(1);
   }
 
   if (confirmed) {
@@ -142,24 +145,7 @@ export default function BookingPage() {
           <span className="step">Step 2</span>
           <h2>Pick a day and time</h2>
         </div>
-        <div className="dates" role="group" aria-label="Day">
-          {days.map((d) => {
-            const iso = toISODate(d);
-            return (
-              <button
-                key={iso}
-                type="button"
-                className="date-chip"
-                aria-pressed={date === iso}
-                onClick={() => setDate(iso)}
-              >
-                <small>{d.toLocaleDateString("en-US", { weekday: "short" })}</small>
-                <strong>{d.getDate()}</strong>
-                <small>{d.toLocaleDateString("en-US", { month: "short" })}</small>
-              </button>
-            );
-          })}
-        </div>
+        <Calendar selected={date} onSelect={setDate} />
         {date && (
           <div className="slots" role="group" aria-label="Time">
             {slots.map((t) => (
@@ -201,6 +187,14 @@ export default function BookingPage() {
           <div className="field full">
             <label htmlFor="notes">Notes (optional)</label>
             <textarea id="notes" value={form.notes} onChange={update("notes")} />
+          </div>
+          <div className="field">
+            <label htmlFor="party">Party size</label>
+            <select id="party" value={partySize} onChange={(e) => setPartySize(Number(e.target.value))}>
+              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={n}>{n} {n === 1 ? "person" : "people"}</option>
+              ))}
+            </select>
           </div>
         </div>
         {service && date && time && (
