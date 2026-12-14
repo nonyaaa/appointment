@@ -281,7 +281,17 @@ export default function BookingPage() {
 
   // Category sidebar + companies
   return (
-    <div className="browse">
+    <>
+      <section className="hero">
+        <h1>Book an appointment in minutes</h1>
+        <p>Discover top companies across facilities. Pick a category, search, and book instantly.</p>
+        <div className="badge-row">
+          <span className="pill">⚡ Instant booking</span>
+          <span className="pill">📅 Live availability</span>
+          <span className="pill">✉️ Email confirmations</span>
+        </div>
+      </section>
+      <div className="browse">
       <aside className="sidebar">
         <button
           type="button"
@@ -310,7 +320,7 @@ export default function BookingPage() {
 
       <main className="wrap" style={{ flex: 1, minWidth: 0 }}>
         <div>
-          <h1>Book an appointment</h1>
+          <h2 style={{ fontSize: 22 }}>Browse companies</h2>
           <p className="lede">
             {selectedFacility
               ? `${selectedFacility.name} — choose a company.`
@@ -364,5 +374,6 @@ export default function BookingPage() {
         </section>
       </main>
     </div>
+    </>
   );
 }
