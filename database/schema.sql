@@ -1,12 +1,31 @@
 -- Slotwise appointment database (SQLite)
 
-CREATE TABLE IF NOT EXISTS services (
+CREATE TABLE IF NOT EXISTS facilities (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   name          TEXT    NOT NULL,
   description   TEXT,
-  duration_min  INTEGER NOT NULL CHECK (duration_min > 0),
-  price_cents   INTEGER NOT NULL DEFAULT 0,
   active        INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS organizations (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  facility_id   INTEGER NOT NULL REFERENCES facilities(id),
+  name          TEXT    NOT NULL,
+  description   TEXT,
+  location      TEXT,
+  rating        REAL    DEFAULT 4.5,
+  image_url     TEXT,
+  active        INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS services (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  organization_id INTEGER REFERENCES organizations(id),
+  name           TEXT    NOT NULL,
+  description    TEXT,
+  duration_min   INTEGER NOT NULL CHECK (duration_min > 0),
+  price_cents    INTEGER NOT NULL DEFAULT 0,
+  active         INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS appointments (

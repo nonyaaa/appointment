@@ -7,6 +7,11 @@ import { api, formatDateLong, formatPrice, formatTime, toISODate } from "../lib/
 const DAYS_AHEAD = 14;
 
 export default function BookingPage() {
+  const [facilities, setFacilities] = useState([]);
+  const [organizations, setOrganizations] = useState([]);
+  const [selectedFacility, setSelectedFacility] = useState(null);
+  const [selectedOrg, setSelectedOrg] = useState(null);
+
   const [services, setServices] = useState([]);
   const [days, setDays] = useState([]);
   const [serviceId, setServiceId] = useState(null);
@@ -19,8 +24,8 @@ export default function BookingPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(null);
+  const [orgsLoading, setOrgsLoading] = useState(false);
 
-  // Dates are built on the client so they match the visitor's own calendar day.
   useEffect(() => {
     const now = new Date();
     setDays(
@@ -30,10 +35,34 @@ export default function BookingPage() {
       )
     );
     api
-      .get("/api/services")
-      .then(setServices)
+      .get("/api/facilities")
+      .then(setFacilities)
       .catch((e) => setError(e.message));
   }, []);
+
+  useEffect(() => {
+    if (!selectedFacility) {
+      setOrganizations([]);
+      return;
+    }
+    setOrgsLoading(true);
+    api
+      .get(`/api/organizations?facilityId=${selectedFacility.id}`)
+      .then(setOrganizations)
+      .catch((e) => setError(e.message))
+      .finally(() => setOrgsLoading(false));
+  }, [selectedFacility]);
+
+  useEffect(() => {
+    if (!selectedOrg) {
+      setServices([]);
+      return;
+    }
+    api
+      .get(`/api/services?organizationId=${selectedOrg.id}`)
+      .then(setServices)
+      .catch((e) => setError(e.message));
+  }, [selectedOrg]);
 
   async function loadSlots(d = date, sid = serviceId) {
     if (!d || !sid) return;
@@ -84,6 +113,17 @@ export default function BookingPage() {
     setPartySize(1);
   }
 
+  function backToFacilities() {
+    setSelectedFacility(null);
+    setSelectedOrg(null);
+    reset();
+  }
+
+  function backToOrganizations() {
+    setSelectedOrg(null);
+    reset();
+  }
+
   if (confirmed) {
     return (
       <main className="wrap">
@@ -109,11 +149,93 @@ export default function BookingPage() {
     );
   }
 
+  // Step 0: choose a facility
+  if (!selectedFacility) {
+    return (
+      <main className="wrap">
+        <div>
+          <h1>Book an appointment</h1>
+          <p className="lede">Choose a facility to see the organizations available there.</p>
+        </div>
+        <section className="panel">
+          <div className="panel-head">
+            <span className="step">Step 1</span>
+            <h2>Choose a facility</h2>
+          </div>
+          <div className="org-grid">
+            {facilities.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className="org-card"
+                onClick={() => setSelectedFacility(f)}
+              >
+                <span className="org-name">{f.name}</span>
+                <span className="muted">{f.description}</span>
+              </button>
+            ))}
+          </div>
+          {error && <p className="error" role="alert">{error}</p>}
+        </section>
+      </main>
+    );
+  }
+
+  // Step 1: choose an organization (card model)
+  if (!selectedOrg) {
+    return (
+      <main className="wrap">
+        <div>
+          <h1>Book an appointment</h1>
+          <p className="lede">
+            {selectedFacility.name} — choose an organization.
+          </p>
+        </div>
+        <div className="actions" style={{ marginBottom: 12 }}>
+          <button className="btn ghost small" onClick={backToFacilities}>Back to facilities</button>
+        </div>
+        <section className="panel">
+          <div className="panel-head">
+            <span className="step">Step 2</span>
+            <h2>Choose an organization</h2>
+          </div>
+          {orgsLoading && <p className="muted">Loading organizations...</p>}
+          <div className="org-grid">
+            {organizations.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                className="org-card"
+                onClick={() => setSelectedOrg(o)}
+              >
+                <span className="org-name">{o.name}</span>
+                <span className="muted">{o.description}</span>
+                <span className="svc-meta">
+                  {o.location} · {o.rating ? `${o.rating}★` : ""}
+                </span>
+              </button>
+            ))}
+          </div>
+          {!orgsLoading && organizations.length === 0 && (
+            <p className="empty">No organizations available here yet.</p>
+          )}
+          {error && <p className="error" role="alert">{error}</p>}
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="wrap">
       <div>
         <h1>Book an appointment</h1>
-        <p className="lede">Choose a service, pick a time that suits you, and get a confirmation code right away.</p>
+        <p className="lede">
+          {selectedFacility.name} → {selectedOrg.name}
+        </p>
+      </div>
+      <div className="actions" style={{ marginBottom: 12 }}>
+        <button className="btn ghost small" onClick={backToOrganizations}>Back to organizations</button>
+        <button className="btn ghost small" onClick={backToFacilities}>Change facility</button>
       </div>
 
       <section className="panel">

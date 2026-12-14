@@ -109,13 +109,36 @@ app.use(express.json({ limit: "20kb" }));
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
-app.get("/api/services", (_req, res) => {
+app.get("/api/facilities", (_req, res) => {
   const rows = db
-    .prepare(
-      `SELECT id, name, description, duration_min AS durationMin, price_cents AS priceCents
-       FROM services WHERE active = 1 ORDER BY id`
-    )
+    .prepare("SELECT id, name, description FROM facilities WHERE active = 1 ORDER BY id")
     .all();
+  res.json(rows);
+});
+
+app.get("/api/organizations", (req, res) => {
+  const { facilityId } = req.query;
+  const sql = facilityId
+    ? "SELECT id, facility_id AS facilityId, name, description, location, rating, image_url AS imageUrl FROM organizations WHERE active = 1 AND facility_id = ? ORDER BY id"
+    : "SELECT id, facility_id AS facilityId, name, description, location, rating, image_url AS imageUrl FROM organizations WHERE active = 1 ORDER BY id";
+  const rows = facilityId ? db.prepare(sql).all(Number(facilityId)) : db.prepare(sql).all();
+  res.json(rows);
+});
+
+app.get("/api/services", (req, res) => {
+  const { organizationId } = req.query;
+  const sql = organizationId
+    ? `SELECT s.id, s.organization_id AS organizationId, s.name, s.description,
+              s.duration_min AS durationMin, s.price_cents AS priceCents,
+              o.name AS organizationName
+       FROM services s LEFT JOIN organizations o ON o.id = s.organization_id
+       WHERE s.active = 1 AND s.organization_id = ? ORDER BY s.id`
+    : `SELECT s.id, s.organization_id AS organizationId, s.name, s.description,
+              s.duration_min AS durationMin, s.price_cents AS priceCents,
+              o.name AS organizationName
+       FROM services s LEFT JOIN organizations o ON o.id = s.organization_id
+       WHERE s.active = 1 ORDER BY s.id`;
+  const rows = organizationId ? db.prepare(sql).all(Number(organizationId)) : db.prepare(sql).all();
   res.json(rows);
 });
 
