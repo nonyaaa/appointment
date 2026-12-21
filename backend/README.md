@@ -23,7 +23,7 @@ This folder is separate from the existing apps in `../frontend`, `../backend`, `
 ## Quick start
 
 ```bash
-cd backend-nest
+cd backend
 npm install
 cp .env.example .env
 # Edit .env: set DATABASE_URL, JWT_ACCESS_SECRET, and other values.

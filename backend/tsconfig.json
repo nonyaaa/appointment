@@ -20,5 +20,5 @@
     "outDir": "./dist"
   },
   "include": ["src/**/*.ts", "test/**/*.ts", "prisma/**/*.ts", "prisma.config.ts"],
-  "exclude": ["node_modules", "dist", "src/generated"]
+  "exclude": ["node_modules", "dist", "src/generated", "legacy"]
 }

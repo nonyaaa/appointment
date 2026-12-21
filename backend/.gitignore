@@ -7,3 +7,6 @@ coverage/
 src/generated/
 var/
 *.log
+
+# Legacy SQLite database files
+legacy/database/*.db*
