@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsInt,
   IsString,
   IsTimeZone,
@@ -72,4 +73,16 @@ export class UpdateBusinessDto {
   @Min(0)
   @Max(10080)
   rescheduleCutoffMinutes?: number;
+
+  @ApiPropertyOptional({ description: 'Enable email notifications for this business.' })
+  @ValidateIf(isDefined)
+  @IsBoolean()
+  emailNotificationsEnabled?: boolean;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 10080, description: 'Minutes before an appointment to send a reminder.' })
+  @ValidateIf(isDefined)
+  @IsInt()
+  @Min(0)
+  @Max(10080)
+  appointmentReminderMinutes?: number;
 }

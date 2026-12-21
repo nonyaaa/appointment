@@ -1,0 +1,56 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { registerUser } from "../../lib/api";
+
+export default function RegisterPage() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [done, setDone] = useState(false);
+
+  async function submit(e) {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      await registerUser({ name: name || undefined, email, password });
+      setDone(true);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <main className="wrap">
+      <h1>Create an account</h1>
+      <form className="panel" onSubmit={submit} style={{ maxWidth: 420 }}>
+        <div className="field">
+          <label htmlFor="name">Name (optional)</label>
+          <input id="name" value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="email">Email</label>
+          <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="password">Password (at least 10 characters)</label>
+          <input id="password" type="password" required minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} />
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+        {done && <p className="muted">Account created. Check your email to verify your account, then sign in.</p>}
+        <button className="btn btn-primary" type="submit" disabled={loading}>
+          {loading ? "Creating..." : "Create account"}
+        </button>
+        <p className="muted" style={{ marginTop: 12 }}>
+          Already have an account? <Link href="/dashboard">Sign in</Link>
+        </p>
+      </form>
+    </main>
+  );
+}

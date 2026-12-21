@@ -40,6 +40,33 @@ enum AppointmentStatus {
   NO_SHOW
 }
 
+enum QueueTicketStatus {
+  WAITING
+  CALLED
+  SERVING
+  COMPLETED
+  SKIPPED
+  CANCELLED
+}
+
+enum QueueTicketHistoryEvent {
+  CREATED
+  CALLED
+  STARTED
+  COMPLETED
+  SKIPPED
+  REOPENED
+  CANCELLED
+}
+
+enum QueueActorType {
+  BUSINESS_MEMBER
+  STAFF
+  CUSTOMER
+  GUEST
+  SYSTEM
+}
+
 enum AppointmentHistoryEvent {
   CREATED
   STATUS_CHANGED
@@ -58,12 +85,20 @@ enum NotificationEventType {
   APPOINTMENT_CONFIRMED
   APPOINTMENT_CANCELLED
   APPOINTMENT_RESCHEDULED
+  APPOINTMENT_REMINDER
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
 }
 
 enum NotificationOutboxStatus {
   PENDING
   SENT
   FAILED
+  CANCELLED
 }
 
 model User {
@@ -151,8 +186,10 @@ model Business {
   slotStepMinutes         Int                     @default(15) @map("slot_step_minutes")
   minNoticeMinutes        Int                     @default(0) @map("min_notice_minutes")
   maxAdvanceDays          Int                     @default(60) @map("max_advance_days")
-  cancelCutoffMinutes     Int                     @default(120) @map("cancel_cutoff_minutes")
-  rescheduleCutoffMinutes Int                     @default(120) @map("reschedule_cutoff_minutes")
+  cancelCutoffMinutes        Int                     @default(120) @map("cancel_cutoff_minutes")
+  rescheduleCutoffMinutes    Int                     @default(120) @map("reschedule_cutoff_minutes")
+  emailNotificationsEnabled Boolean                 @default(true) @map("email_notifications_enabled")
+  appointmentReminderMinutes Int                     @default(1440) @map("appointment_reminder_minutes")
   publishedAt             DateTime?               @map("published_at") @db.Timestamptz(3)
   createdByUserId         String                  @map("created_by_user_id") @db.Uuid
   createdAt               DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -169,6 +206,7 @@ model Business {
   staffProfiles      StaffProfile[]
   resources          Resource[]
   appointments       Appointment[]
+  queueTickets       QueueTicket[]
   notificationOutbox NotificationOutbox[]
 
   @@index([categoryId])
@@ -255,6 +293,7 @@ model Branch {
   staffTimeOff      StaffTimeOff[]
   resources         Resource[]
   appointments      Appointment[]
+  queueTickets      QueueTicket[]
 
   @@unique([businessId, id])
   @@index([businessId, isActive])
@@ -310,6 +349,7 @@ model Service {
   branchAssignments   ServiceBranch[]
   staffQualifications StaffService[]
   appointments        Appointment[]
+  queueTickets        QueueTicket[]
 
   @@unique([businessId, id])
   @@index([businessId, isActive])
@@ -353,6 +393,7 @@ model StaffProfile {
   breaks            StaffBreak[]
   timeOff           StaffTimeOff[]
   appointments      Appointment[]
+  queueTickets      QueueTicket[]
 
   @@unique([businessId, id])
   @@unique([businessId, userId])
@@ -587,12 +628,14 @@ model NotificationOutbox {
   businessId     String                   @map("business_id") @db.Uuid
   appointmentId  String?                  @map("appointment_id") @db.Uuid
   eventType      NotificationEventType
-  recipientEmail String                   @map("recipient_email") @db.VarChar(320)
+  recipientEmail String?                  @map("recipient_email") @db.VarChar(320)
+  recipientPhone String?                  @map("recipient_phone") @db.VarChar(32)
   recipientName  String?                  @map("recipient_name") @db.VarChar(120)
   subject        String                   @db.VarChar(255)
   bodyText       String                   @map("body_text") @db.Text
   bodyHtml       String                   @map("body_html") @db.Text
   payload        Json                     @db.JsonB
+  channel        NotificationChannel      @default(EMAIL)
   status         NotificationOutboxStatus @default(PENDING)
   attempts       Int                      @default(0)
   availableAt    DateTime                 @default(now()) @map("available_at") @db.Timestamptz(3)
@@ -666,4 +709,60 @@ model IdempotencyKey {
   @@unique([userId, scope, key])
   @@index([expiresAt])
   @@map("idempotency_keys")
+}
+
+model QueueTicket {
+  id                       String             @id @default(uuid()) @db.Uuid
+  businessId               String             @map("business_id") @db.Uuid
+  branchId                 String             @map("branch_id") @db.Uuid
+  serviceId                String?            @map("service_id") @db.Uuid
+  staffId                  String?            @map("staff_id") @db.Uuid
+  ticketNumber             Int                @map("ticket_number")
+  customerName             String?            @map("customer_name") @db.VarChar(120)
+  customerEmail            String?            @map("customer_email") @db.VarChar(320)
+  customerPhone            String?            @map("customer_phone") @db.VarChar(32)
+  status                   QueueTicketStatus  @default(WAITING)
+  notes                    String?            @db.VarChar(500)
+  estimatedWaitMinutes     Int?               @map("estimated_wait_minutes")
+  managementTokenHash      String?            @unique @map("management_token_hash") @db.VarChar(64)
+  managementTokenExpiresAt DateTime?          @map("management_token_expires_at") @db.Timestamptz(3)
+  calledAt                 DateTime?          @map("called_at") @db.Timestamptz(3)
+  startedAt                DateTime?          @map("started_at") @db.Timestamptz(3)
+  completedAt              DateTime?          @map("completed_at") @db.Timestamptz(3)
+  skippedAt                DateTime?          @map("skipped_at") @db.Timestamptz(3)
+  cancelledAt              DateTime?          @map("cancelled_at") @db.Timestamptz(3)
+  cancellationReason       String?            @map("cancellation_reason") @db.VarChar(500)
+  createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  branch   Branch            @relation(fields: [businessId, branchId], references: [businessId, id], onDelete: Cascade)
+  service  Service?          @relation(fields: [businessId, serviceId], references: [businessId, id], onDelete: SetNull)
+  staff    StaffProfile?     @relation(fields: [businessId, staffId], references: [businessId, id], onDelete: SetNull)
+  history  QueueTicketHistory[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, branchId, ticketNumber])
+  @@index([businessId, branchId, status])
+  @@index([businessId, branchId, createdAt])
+  @@map("queue_tickets")
+}
+
+model QueueTicketHistory {
+  id            String                  @id @default(uuid()) @db.Uuid
+  businessId    String                  @map("business_id") @db.Uuid
+  queueTicketId String                  @map("queue_ticket_id") @db.Uuid
+  event         QueueTicketHistoryEvent
+  fromStatus    QueueTicketStatus?      @map("from_status")
+  toStatus      QueueTicketStatus       @map("to_status")
+  actorType     QueueActorType          @map("actor_type")
+  actorUserId   String?                 @map("actor_user_id") @db.Uuid
+  actorStaffId  String?                 @map("actor_staff_id") @db.Uuid
+  metadata      Json?                   @db.JsonB
+  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  queueTicket QueueTicket @relation(fields: [businessId, queueTicketId], references: [businessId, id], onDelete: Cascade)
+
+  @@index([businessId, queueTicketId, createdAt])
+  @@map("queue_ticket_history")
 }

@@ -123,7 +123,7 @@ describe('Appointments (e2e)', () => {
       actorUserId: customer.userId,
     });
 
-    const outbox = await ctx.prisma.notificationOutbox.findMany({ where: { appointmentId: appointment.id } });
+    const outbox = await ctx.prisma.notificationOutbox.findMany({ where: { appointmentId: appointment.id, eventType: 'APPOINTMENT_CONFIRMED' } });
     expect(outbox).toHaveLength(1);
     expect(outbox[0]).toMatchObject({
       eventType: 'APPOINTMENT_CONFIRMED',
@@ -854,9 +854,11 @@ describe('Appointments (e2e)', () => {
     });
     expect(outbox.map((row) => row.eventType)).toEqual([
       'APPOINTMENT_CONFIRMED',
+      'APPOINTMENT_REMINDER',
       'APPOINTMENT_RESCHEDULED',
+      'APPOINTMENT_REMINDER',
     ]);
-    expect(outbox.every((row) => row.status === 'SENT')).toBe(true);
+    expect(outbox.filter((row) => row.eventType !== 'APPOINTMENT_REMINDER').every((row) => row.status === 'SENT')).toBe(true);
     expect(
       ctx.emails.some(
         (message) =>
@@ -1693,7 +1695,7 @@ describe('Appointments (e2e)', () => {
     ).toBe(1);
 
     let outboxRow = await ctx.prisma.notificationOutbox.findFirstOrThrow({
-      where: { appointmentId },
+      where: { appointmentId, eventType: 'APPOINTMENT_CONFIRMED' },
     });
     expect(outboxRow).toMatchObject({
       eventType: 'APPOINTMENT_CONFIRMED',
@@ -1713,7 +1715,7 @@ describe('Appointments (e2e)', () => {
     expect(dispatch.failed).toBe(0);
     expect(dispatch.sent).toBeGreaterThanOrEqual(1);
     outboxRow = await ctx.prisma.notificationOutbox.findFirstOrThrow({
-      where: { appointmentId },
+      where: { appointmentId, eventType: 'APPOINTMENT_CONFIRMED' },
     });
     expect(outboxRow).toMatchObject({ status: 'SENT', attempts: 2, lastError: null });
     expect(outboxRow.sentAt).not.toBeNull();
@@ -1789,7 +1791,7 @@ describe('Appointments (e2e)', () => {
     await ctx.app.get(NotificationOutboxService).dispatchPending();
     expect(await ctx.prisma.appointment.count()).toBe(1);
     expect(await ctx.prisma.bookingIdempotency.count()).toBe(1);
-    expect(await ctx.prisma.notificationOutbox.count()).toBe(1);
+    expect(await ctx.prisma.notificationOutbox.count()).toBe(2);
     expect(await ctx.prisma.appointmentHistory.count()).toBe(1);
     expect(
       await ctx.prisma.auditLog.count({ where: { action: 'appointment.created' } }),
@@ -1811,7 +1813,7 @@ describe('Appointments (e2e)', () => {
     expect(reused.status).toBe(422);
     expect(reused.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
     expect(await ctx.prisma.appointment.count()).toBe(1);
-    expect(await ctx.prisma.notificationOutbox.count()).toBe(1);
+    expect(await ctx.prisma.notificationOutbox.count()).toBe(2);
 
     const invalidKey = await authBook(ctx, customer.accessToken, targetFor(setup, t1000), {
       'Idempotency-Key': 'bad key with spaces',
@@ -1847,7 +1849,7 @@ describe('Appointments (e2e)', () => {
     });
     expect(guestRows).toHaveLength(1);
     const guestOutbox = await ctx.prisma.notificationOutbox.findMany({
-      where: { appointmentId: guestRows[0]!.id },
+      where: { appointmentId: guestRows[0]!.id, eventType: 'APPOINTMENT_CONFIRMED' },
     });
     expect(guestOutbox).toHaveLength(1);
     expect(guestOutbox[0]!.status).toBe('SENT');

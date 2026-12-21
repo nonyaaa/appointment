@@ -1,22 +1,27 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { Prisma } from '../generated/prisma/client.js';
-import type { NotificationEventType } from '../generated/prisma/enums.js';
+import type { NotificationEventType, NotificationChannel as PrismaChannel } from '../generated/prisma/enums.js';
+import { NotificationChannel } from './channels/notification-channel.js';
 
 const MAX_DISPATCH_ATTEMPTS = 5;
 const DISPATCH_BATCH_SIZE = 50;
+const DISPATCH_INTERVAL_MS = 30_000;
 
 export interface EnqueueNotificationInput {
   businessId: string;
   appointmentId?: string | null;
   eventType: NotificationEventType;
-  recipientEmail: string;
+  channel?: PrismaChannel;
+  recipientEmail?: string | null;
+  recipientPhone?: string | null;
   recipientName?: string | null;
   subject: string;
   bodyText: string;
   bodyHtml: string;
   payload: Prisma.InputJsonValue;
+  availableAt?: Date;
 }
 
 export interface DispatchResult {
@@ -24,23 +29,33 @@ export interface DispatchResult {
   failed: number;
 }
 
-/**
- * Transactional notification outbox.
- *
- * Booking transactions call `enqueue(tx, ...)` so the notification commits or
- * rolls back together with the appointment. Delivery happens after commit via
- * `dispatchPending()` and never decides whether a booking succeeds. A provider
- * failure records FAILED with the last error so the row stays retryable.
- */
 @Injectable()
-export class NotificationOutboxService {
+export class NotificationOutboxService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(NotificationOutboxService.name);
   private dispatching = false;
+  private timer: NodeJS.Timeout | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
+    @Inject('NOTIFICATION_CHANNELS') private readonly channels: NotificationChannel[],
   ) {}
+
+  onModuleInit(): void {
+    if (process.env.NODE_ENV === 'test') return;
+    this.timer = setInterval(() => {
+      void this.dispatchPending().catch((error) => {
+        this.logger.error(`Background dispatch failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+      });
+    }, DISPATCH_INTERVAL_MS);
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
 
   async enqueue(tx: Prisma.TransactionClient, input: EnqueueNotificationInput): Promise<{ id: string }> {
     return tx.notificationOutbox.create({
@@ -48,22 +63,27 @@ export class NotificationOutboxService {
         businessId: input.businessId,
         appointmentId: input.appointmentId ?? null,
         eventType: input.eventType,
-        recipientEmail: input.recipientEmail,
+        channel: input.channel ?? 'EMAIL',
+        recipientEmail: input.recipientEmail ?? null,
+        recipientPhone: input.recipientPhone ?? null,
         recipientName: input.recipientName ?? null,
         subject: input.subject,
         bodyText: input.bodyText,
         bodyHtml: input.bodyHtml,
         payload: input.payload,
+        availableAt: input.availableAt ?? new Date(),
       },
       select: { id: true },
     });
   }
 
-  /**
-   * Sends due PENDING rows and retries due FAILED rows (up to the attempt cap).
-   * In-process dispatch is serialized to avoid duplicate sends. This is enough
-   * for a single API instance; use row-level claiming across instances.
-   */
+  async cancelPendingForAppointment(appointmentId: string): Promise<void> {
+    await this.prisma.notificationOutbox.updateMany({
+      where: { appointmentId, status: 'PENDING' },
+      data: { status: 'CANCELLED', lastError: 'Appointment cancelled or rescheduled.' },
+    });
+  }
+
   async dispatchPending(maxAttempts: number = MAX_DISPATCH_ATTEMPTS): Promise<DispatchResult> {
     if (this.dispatching) {
       return { sent: 0, failed: 0 };
@@ -73,10 +93,9 @@ export class NotificationOutboxService {
       const now = new Date();
       const rows = await this.prisma.notificationOutbox.findMany({
         where: {
-          OR: [
-            { status: 'PENDING', availableAt: { lte: now } },
-            { status: 'FAILED', availableAt: { lte: now }, attempts: { lt: maxAttempts } },
-          ],
+          status: { in: ['PENDING', 'FAILED'] },
+          availableAt: { lte: now },
+          attempts: { lt: maxAttempts },
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: DISPATCH_BATCH_SIZE,
@@ -86,14 +105,11 @@ export class NotificationOutboxService {
       let failed = 0;
       for (const row of rows) {
         const attempts = row.attempts + 1;
+        const channelName = (row as { channel?: string | null }).channel ?? 'EMAIL';
+        const channel = (this.channels.find((c) => c.name === channelName) ?? this.channels[0]) as NotificationChannel;
         let result: { ok: boolean; error?: string };
         try {
-          result = await this.mail.sendDetailed({
-            to: row.recipientEmail,
-            subject: row.subject,
-            text: row.bodyText,
-            html: row.bodyHtml,
-          });
+          result = await channel.send(row, this.mail);
         } catch (error) {
           result = { ok: false, error: error instanceof Error ? error.message : 'unknown error' };
         }
@@ -101,23 +117,17 @@ export class NotificationOutboxService {
         if (result.ok) {
           await this.prisma.notificationOutbox.update({
             where: { id: row.id },
-            data: {
-              status: 'SENT',
-              attempts,
-              sentAt: new Date(),
-              lastError: null,
-            },
+            data: { status: 'SENT', attempts, sentAt: new Date(), lastError: null },
           });
           sent += 1;
         } else {
-          const lastError = (result.error ?? 'Email delivery failed.').slice(0, 1000);
+          const lastError = (result.error ?? 'Delivery failed.').slice(0, 1000);
           await this.prisma.notificationOutbox.update({
             where: { id: row.id },
             data: {
               status: 'FAILED',
               attempts,
               lastError,
-              // Make the row immediately eligible for the next retry run.
               availableAt: new Date(),
             },
           });

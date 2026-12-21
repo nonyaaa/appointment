@@ -71,6 +71,19 @@ export class BusinessAppointmentsController {
     return this.appointments.listForBusiness(businessId, query);
   }
 
+  @Get('stats')
+  @UseGuards(BusinessMemberGuard, BusinessRolesGuard)
+  @ApiOperation({ summary: 'Get appointment statistics for the business. Any business member.' })
+  @ApiParam({ name: 'businessId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Appointment statistics.' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required.' })
+  @ApiNotFoundResponse({ description: 'Business not found, or caller is not a member.' })
+  stats(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+  ): Promise<any> {
+    return this.appointments.getStatsForBusiness(businessId);
+  }
+
   @Get(':appointmentId')
   @UseGuards(BusinessMemberGuard, BusinessRolesGuard)
   @ApiOperation({ summary: 'Get an appointment by ID within the business. Any business member.' })

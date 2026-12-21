@@ -353,6 +353,17 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .slot:hover { border-color: var(--accent); transform: translateY(-2px); }
 .slot[aria-pressed="true"] { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-fg); border-color: transparent; box-shadow: 0 6px 14px rgba(14, 107, 115, 0.3); }
 .empty { color: var(--muted); margin: 0; }
+.skeleton {
+  background: linear-gradient(90deg, var(--accent-soft), var(--surface-solid), var(--accent-soft));
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease infinite;
+  border-radius: 8px;
+  min-height: 16px;
+}
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
 
 /* Forms */
 .fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }

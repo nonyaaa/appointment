@@ -43,7 +43,7 @@ describe('Appointment booking concurrency (e2e, PostgreSQL)', () => {
     expect(appointments[0]?.status).toBe('CONFIRMED');
     expect(appointments[0]?.staffId).toBe(setup.staff.id);
     expect(await ctx.prisma.appointmentHistory.count()).toBe(1);
-    expect(await ctx.prisma.notificationOutbox.count()).toBe(1);
+    expect(await ctx.prisma.notificationOutbox.count()).toBe(2);
     expect(await ctx.prisma.auditLog.count({ where: { action: 'appointment.created' } })).toBe(1);
   });
 
@@ -116,8 +116,8 @@ describe('Appointment booking concurrency (e2e, PostgreSQL)', () => {
     const outbox = await ctx.prisma.notificationOutbox.findMany({
       where: { businessId: setup.tenant.business.id },
     });
-    expect(outbox).toHaveLength(2);
-    expect(outbox.every((row) => row.status === 'SENT')).toBe(true);
+    expect(outbox).toHaveLength(4);
+    expect(outbox.filter((row) => row.eventType !== 'APPOINTMENT_REMINDER').every((row) => row.status === 'SENT')).toBe(true);
   });
 
   it('allows two different businesses to book the same time simultaneously', async () => {
@@ -161,7 +161,7 @@ describe('Appointment booking concurrency (e2e, PostgreSQL)', () => {
       await ctx.prisma.appointment.count({ where: { businessId: setup.tenant.business.id } }),
     ).toBe(1);
     expect(await ctx.prisma.bookingIdempotency.count()).toBe(1);
-    expect(await ctx.prisma.notificationOutbox.count()).toBe(1);
+    expect(await ctx.prisma.notificationOutbox.count()).toBe(2);
     expect(
       await ctx.prisma.auditLog.count({ where: { action: 'appointment.created' } }),
     ).toBe(1);

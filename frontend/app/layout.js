@@ -35,7 +35,9 @@ export default function RootLayout({ children }) {
             <nav className="nav" style={{ display: "flex", alignItems: "center", gap: 12 }}>
               <BackButton />
               <Link href="/manage">Manage booking</Link>
+              <Link href="/account">My account</Link>
               <Link href="/admin">Staff</Link>
+              <Link href="/dashboard">Dashboard</Link>
               <ThemeToggle />
             </nav>
           </div>

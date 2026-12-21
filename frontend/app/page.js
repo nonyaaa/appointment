@@ -459,7 +459,17 @@ export default function BookingPage() {
               <span className="step">Companies</span>
               <h2>{selectedCategory ? selectedCategory.name : "Select a category"}</h2>
             </div>
-            {businessesLoading && <p className="muted">Loading companies...</p>}
+            {businessesLoading && (
+              <div className="org-grid">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="org-card" aria-hidden="true">
+                    <span className="skeleton" style={{ width: "60%", height: 18 }} />
+                    <span className="skeleton" style={{ width: "40%", height: 12 }} />
+                    <span className="skeleton" style={{ width: "30%", height: 12 }} />
+                  </div>
+                ))}
+              </div>
+            )}
             {!selectedCategory && <p className="empty">Choose a category on the left.</p>}
             {selectedCategory && !businessesLoading && filteredBusinesses.length === 0 && (
               <p className="empty">No companies match your search.</p>

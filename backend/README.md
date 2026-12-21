@@ -88,6 +88,8 @@ Email behaviour:
 - With `RESEND_API_KEY` and `MAIL_FROM` set, emails go through the Resend HTTP API.
 - Without them, development and test write each email to `var/dev-mail/*.json` (gitignored). The file contains the link, so treat it like an inbox.
 - With no provider in production, email sending fails quietly (logged without tokens) and auth endpoints still return their generic responses.
+- Appointment, cancellation, reschedule, reminder, and queue notifications are queued in `notification_outbox` inside the booking transaction and delivered by a background worker (every 30 seconds). Booking transactions never depend on email delivery. Failed rows are retried with exponential backoff (up to 5 attempts). Reminders respect business and branch timezones and are cancelled when an appointment is cancelled or rescheduled.
+- Business owners can configure `emailNotificationsEnabled` and `appointmentReminderMinutes` through the business update endpoint.
 
 ## Database and migrations
 
@@ -559,7 +561,7 @@ test/
 - No formatter or linter is configured in this project; Prisma schema formatting is done with `prisma format`.
 - Per the implementation plan, these stay out until later stages:
   - Platform admin functionality, invitations and member management endpoints
-  - Appointment booking, queue, notifications outbox
+  - Appointment booking and queue are implemented (stages 6-9); notifications outbox runs as a background worker in the API process
   - Manual booking approval workflow (Phase 2; `booking_confirmation_mode` exists in the schema with default `AUTO_CONFIRM` and is not editable yet)
   - Row Level Security (Phase 2)
   - Public customer catalog and booking endpoints

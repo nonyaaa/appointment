@@ -20,6 +20,7 @@ import { AvailabilityModule } from './availability/availability.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { AppointmentsModule } from './appointments/appointments.module.js';
 import { PublicModule } from './public/public.module.js';
+import { QueuesModule } from './queues/queues.module.js';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { PublicModule } from './public/public.module.js';
     NotificationsModule,
     AppointmentsModule,
     PublicModule,
+    QueuesModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: JwtAuthGuard }],
 })

@@ -40,6 +40,7 @@ import type {
   AppointmentHistoryEntryDto,
   AppointmentHistoryResponseDto,
   AppointmentListResponseDto,
+  AppointmentResponseDto,
   GuestAppointmentEnvelopeDto,
 } from './dto/appointment-response.dto.js';
 
@@ -240,6 +241,8 @@ export class AppointmentsService {
         cancelCutoffMinutes: true,
         rescheduleCutoffMinutes: true,
         bookingConfirmationMode: true,
+        emailNotificationsEnabled: true,
+        appointmentReminderMinutes: true,
       },
     });
     if (!business) {
@@ -420,7 +423,7 @@ export class AppointmentsService {
       ...meta,
     });
 
-    if (customerEmail) {
+    if (customerEmail && business.emailNotificationsEnabled) {
       const notification = buildAppointmentNotification('APPOINTMENT_CONFIRMED', {
         bookingReference,
         serviceName: service.name,
@@ -442,6 +445,39 @@ export class AppointmentsService {
         bodyHtml: notification.bodyHtml,
         payload: { ...notification.payload, appointmentId: appointment.id } as Prisma.InputJsonValue,
       });
+
+      // Schedule a reminder (deduplicated per appointment).
+      const reminderAt = new Date(startsAtDate.getTime() - business.appointmentReminderMinutes * 60_000);
+      if (reminderAt.getTime() > Date.now()) {
+        const existingReminder = await tx.notificationOutbox.findFirst({
+          where: { appointmentId: appointment.id, eventType: 'APPOINTMENT_REMINDER' },
+          select: { id: true },
+        });
+        if (!existingReminder) {
+          const reminderNotification = buildAppointmentNotification('APPOINTMENT_CONFIRMED', {
+            bookingReference,
+            serviceName: service.name,
+            branchName: branch.name,
+            staffName: staff.name,
+            startsAt: startsAtDate,
+            endsAt: endsAtDate,
+            timezone: branch.timezone,
+            customerName,
+          });
+          await this.outbox.enqueue(tx, {
+            businessId: dto.businessId,
+            appointmentId: appointment.id,
+            eventType: 'APPOINTMENT_REMINDER',
+            recipientEmail: customerEmail,
+            recipientName: customerName,
+            subject: `Reminder: ${reminderNotification.subject}`,
+            bodyText: reminderNotification.bodyText,
+            bodyHtml: reminderNotification.bodyHtml,
+            payload: { ...reminderNotification.payload, appointmentId: appointment.id } as Prisma.InputJsonValue,
+            availableAt: reminderAt,
+          });
+        }
+      }
     }
 
     const appointmentResponse = toAppointmentResponse(appointment);
@@ -587,6 +623,8 @@ export class AppointmentsService {
         cancelCutoffMinutes: true,
         rescheduleCutoffMinutes: true,
         bookingConfirmationMode: true,
+        emailNotificationsEnabled: true,
+        appointmentReminderMinutes: true,
       },
     });
     if (!actor.isBusinessMember) {
@@ -800,7 +838,13 @@ export class AppointmentsService {
       ...meta,
     });
 
-    if (appointment.customerEmail) {
+    // Cancel any pending reminder from the previous time.
+    await tx.notificationOutbox.updateMany({
+      where: { appointmentId: appointment.id, status: 'PENDING' },
+      data: { status: 'CANCELLED', lastError: 'Appointment rescheduled.' },
+    });
+
+    if (appointment.customerEmail && business.emailNotificationsEnabled) {
       const notification = buildAppointmentNotification('APPOINTMENT_RESCHEDULED', {
         bookingReference: appointment.bookingReference,
         serviceName: service.name,
@@ -829,6 +873,33 @@ export class AppointmentsService {
         bodyHtml: notification.bodyHtml,
         payload: { ...notification.payload, appointmentId: appointment.id } as Prisma.InputJsonValue,
       });
+
+      // Schedule a new reminder for the new time.
+      const reminderAt = new Date(startsAtDate.getTime() - business.appointmentReminderMinutes * 60_000);
+      if (reminderAt.getTime() > Date.now()) {
+        const reminderNotification = buildAppointmentNotification('APPOINTMENT_CONFIRMED', {
+          bookingReference: appointment.bookingReference,
+          serviceName: service.name,
+          branchName: branch.name,
+          staffName: staff.name,
+          startsAt: startsAtDate,
+          endsAt: endsAtDate,
+          timezone: branch.timezone,
+          customerName: appointment.customerName,
+        });
+        await this.outbox.enqueue(tx, {
+          businessId: appointment.businessId,
+          appointmentId: appointment.id,
+          eventType: 'APPOINTMENT_REMINDER',
+          recipientEmail: appointment.customerEmail,
+          recipientName: appointment.customerName,
+          subject: `Reminder: ${reminderNotification.subject}`,
+          bodyText: reminderNotification.bodyText,
+          bodyHtml: reminderNotification.bodyHtml,
+          payload: { ...reminderNotification.payload, appointmentId: appointment.id } as Prisma.InputJsonValue,
+          availableAt: reminderAt,
+        });
+      }
     }
 
     return updated;
@@ -981,6 +1052,12 @@ export class AppointmentsService {
       entityId: appointment.id,
       metadata: { bookingReference: appointment.bookingReference, reason },
       ...meta,
+    });
+
+    // Cancel any pending reminder for this appointment.
+    await tx.notificationOutbox.updateMany({
+      where: { appointmentId: appointment.id, status: 'PENDING' },
+      data: { status: 'CANCELLED', lastError: 'Appointment cancelled.' },
     });
 
     if (appointment.customerEmail) {
@@ -1282,6 +1359,69 @@ export class AppointmentsService {
       throw appointmentNotFound();
     }
     return this.loadHistory(this.prisma, businessId, appointment.id);
+  }
+
+  async getStatsForBusiness(businessId: string): Promise<{
+    total: number;
+    confirmed: number;
+    completed: number;
+    cancelled: number;
+    noShow: number;
+    today: number;
+    upcoming: number;
+    recentBookings: AppointmentResponseDto[];
+    trends: { date: string; count: number }[];
+  }> {
+    const now = new Date();
+    const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const endOfToday = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000);
+    const fourteenDaysAgo = new Date(startOfToday.getTime() - 13 * 24 * 60 * 60 * 1000);
+
+    const [total, confirmed, completed, cancelled, noShow, today, upcoming, recentRows, trendRows] =
+      await this.prisma.$transaction([
+        this.prisma.appointment.count({ where: { businessId } }),
+        this.prisma.appointment.count({ where: { businessId, status: 'CONFIRMED' } }),
+        this.prisma.appointment.count({ where: { businessId, status: 'COMPLETED' } }),
+        this.prisma.appointment.count({ where: { businessId, status: 'CANCELLED' } }),
+        this.prisma.appointment.count({ where: { businessId, status: 'NO_SHOW' } }),
+        this.prisma.appointment.count({ where: { businessId, startsAt: { gte: startOfToday, lt: endOfToday } } }),
+        this.prisma.appointment.count({ where: { businessId, status: 'CONFIRMED', startsAt: { gt: now } } }),
+        this.prisma.appointment.findMany({
+          where: { businessId },
+          include: appointmentInclude,
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+        }),
+        this.prisma.appointment.findMany({
+          where: { businessId, startsAt: { gte: fourteenDaysAgo } },
+          select: { startsAt: true },
+        }),
+      ]);
+
+    const trendMap = new Map<string, number>();
+    for (let i = 0; i < 14; i += 1) {
+      const d = new Date(startOfToday.getTime() - (13 - i) * 24 * 60 * 60 * 1000);
+      trendMap.set(d.toISOString().slice(0, 10), 0);
+    }
+    for (const row of trendRows) {
+      const key = row.startsAt.toISOString().slice(0, 10);
+      if (trendMap.has(key)) {
+        trendMap.set(key, (trendMap.get(key) ?? 0) + 1);
+      }
+    }
+    const trends = Array.from(trendMap.entries()).map(([date, count]) => ({ date, count }));
+
+    return {
+      total,
+      confirmed,
+      completed,
+      cancelled,
+      noShow,
+      today,
+      upcoming,
+      recentBookings: recentRows.map(toAppointmentResponse),
+      trends,
+    };
   }
 
   async getForGuest(

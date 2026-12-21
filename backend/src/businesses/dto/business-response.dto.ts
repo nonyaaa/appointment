@@ -38,6 +38,12 @@ export class BusinessResponseDto {
   @ApiProperty({ example: 120 })
   rescheduleCutoffMinutes!: number;
 
+  @ApiProperty({ description: 'Whether email notifications are enabled for this business.' })
+  emailNotificationsEnabled!: boolean;
+
+  @ApiProperty({ example: 1440, description: 'Minutes before an appointment to send a reminder.' })
+  appointmentReminderMinutes!: number;
+
   @ApiProperty({ format: 'date-time', nullable: true, type: String, description: 'Null until the business is published.' })
   publishedAt!: string | null;
 

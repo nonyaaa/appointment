@@ -184,6 +184,8 @@ export class BusinessesService {
       if (dto.maxAdvanceDays !== undefined) data.maxAdvanceDays = dto.maxAdvanceDays;
       if (dto.cancelCutoffMinutes !== undefined) data.cancelCutoffMinutes = dto.cancelCutoffMinutes;
       if (dto.rescheduleCutoffMinutes !== undefined) data.rescheduleCutoffMinutes = dto.rescheduleCutoffMinutes;
+      if (dto.emailNotificationsEnabled !== undefined) data.emailNotificationsEnabled = dto.emailNotificationsEnabled;
+      if (dto.appointmentReminderMinutes !== undefined) data.appointmentReminderMinutes = dto.appointmentReminderMinutes;
 
       const business = await tx.business.update({ where: { id: businessId }, data });
       await this.audit.record(tx, {
@@ -374,6 +376,8 @@ export class BusinessesService {
       maxAdvanceDays: business.maxAdvanceDays,
       cancelCutoffMinutes: business.cancelCutoffMinutes,
       rescheduleCutoffMinutes: business.rescheduleCutoffMinutes,
+      emailNotificationsEnabled: business.emailNotificationsEnabled,
+      appointmentReminderMinutes: business.appointmentReminderMinutes,
       publishedAt: business.publishedAt ? business.publishedAt.toISOString() : null,
       isPublished: business.publishedAt !== null,
       role,
