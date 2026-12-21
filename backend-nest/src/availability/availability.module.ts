@@ -12,5 +12,6 @@ import {
     AvailabilityService,
     { provide: APPOINTMENT_CONFLICT_CHECKER, useClass: PrismaAppointmentConflictChecker },
   ],
+  exports: [AvailabilityService],
 })
 export class AvailabilityModule {}

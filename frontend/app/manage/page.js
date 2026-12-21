@@ -5,30 +5,43 @@ import { api, formatDateLong, formatTime } from "../../lib/api";
 
 export default function ManagePage() {
   const [code, setCode] = useState("");
-  const [email, setEmail] = useState("");
+  const [token, setToken] = useState("");
   const [booking, setBooking] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
-  const [services, setServices] = useState([]);
   const [newDate, setNewDate] = useState("");
-  const [newTime, setNewTime] = useState("");
   const [slots, setSlots] = useState([]);
+  const [slotStarts, setSlotStarts] = useState({});
   const [slotsLoading, setSlotsLoading] = useState(false);
+  const [newTime, setNewTime] = useState("");
 
   useEffect(() => {
-    api.get("/api/services").then(setServices).catch(() => {});
+    try {
+      const savedCode = sessionStorage.getItem("slotwise-last-booking-code");
+      if (savedCode) setCode(savedCode);
+      const savedToken = sessionStorage.getItem("slotwise-management-token-" + savedCode);
+      if (savedToken) setToken(savedToken);
+    } catch {}
   }, []);
 
   async function lookup(e) {
     e && e.preventDefault();
-    setError(""); setMessage(""); setBooking(null);
-    if (!code || !email) { setError("Enter code and email."); return; }
+    setError("");
+    setMessage("");
+    setBooking(null);
+    if (!code || !token) {
+      setError("Enter booking code and management token.");
+      return;
+    }
     setLoading(true);
     try {
-      const b = await api.get(`/api/appointments/${code}?email=${encodeURIComponent(email)}`);
-      setBooking(b);
-      setNewDate(b.date);
+      const b = await api.get(`/appointments/guest/${code}`, {
+        "X-Management-Token": token,
+      });
+      const appointment = b.appointment || b;
+      setBooking(appointment);
+      setNewDate(appointment.localStartDate);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -40,10 +53,20 @@ export default function ManagePage() {
     if (!d || !booking) return;
     setSlotsLoading(true);
     try {
-      const res = await api.get(`/api/availability?date=${d}&serviceId=${booking.serviceId || services.find(s=>s.name===booking.service)?.id}`);
-      setSlots(res.slots);
+      const res = await api.get(
+        `/public/businesses/${booking.businessId}/availability?branchId=${booking.branchId}&serviceId=${booking.serviceId}&from=${d}&to=${d}`
+      );
+      const day = (res.days || []).find((item) => item.date === d) || (res.days || [])[0];
+      const nextSlots = (day?.slots || []).map((slot) => slot.localStart);
+      const map = {};
+      (day?.slots || []).forEach((slot) => {
+        map[slot.localStart] = slot.start;
+      });
+      setSlots(nextSlots);
+      setSlotStarts(map);
     } catch (e) {
       setSlots([]);
+      setSlotStarts({});
       setError(e.message);
     } finally {
       setSlotsLoading(false);
@@ -56,12 +79,18 @@ export default function ManagePage() {
   }, [newDate, booking]);
 
   async function cancel() {
-    setError(""); setMessage("");
+    setError("");
+    setMessage("");
     setLoading(true);
     try {
-      await api.patch(`/api/appointments/${code}/cancel`, { email });
+      const b = await api.post(
+        `/appointments/guest/${code}/cancel`,
+        {},
+        { "X-Management-Token": token }
+      );
+      const appointment = b.appointment || b;
+      setBooking(appointment);
       setMessage("Appointment cancelled.");
-      setBooking((b) => (b ? { ...b, status: "cancelled" } : b));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -70,15 +99,30 @@ export default function ManagePage() {
   }
 
   async function reschedule() {
-    setError(""); setMessage("");
-    if (!newDate || !newTime) { setError("Pick a new date and time."); return; }
+    setError("");
+    setMessage("");
+    if (!newDate || !newTime) {
+      setError("Pick a new date and time.");
+      return;
+    }
+    const startsAt = slotStarts[newTime];
+    if (!startsAt) {
+      setError("Selected slot is no longer available.");
+      return;
+    }
     setLoading(true);
     try {
-      const b = await api.patch(`/api/appointments/${code}/reschedule`, { email, date: newDate, time: newTime });
-      setBooking(b);
-      setMessage(`Rescheduled to ${formatDateLong(b.date)} ${formatTime(b.startTime)}.`);
+      const b = await api.post(
+        `/appointments/guest/${code}/reschedule`,
+        { startsAt },
+        { "X-Management-Token": token }
+      );
+      const appointment = b.appointment || b;
+      setBooking(appointment);
+      setMessage(`Rescheduled to ${formatDateLong(appointment.localStartDate)} ${formatTime(appointment.localStartTime)}.`);
     } catch (e) {
       setError(e.message);
+      if (e.status === 409) loadSlots(newDate);
     } finally {
       setLoading(false);
     }
@@ -87,7 +131,7 @@ export default function ManagePage() {
   return (
     <main className="wrap">
       <h1>Manage your booking</h1>
-      <p className="lede">Enter your booking code and the email you used to cancel or reschedule.</p>
+      <p className="lede">Enter your booking code and management token to cancel or reschedule.</p>
 
       <form className="panel" onSubmit={lookup}>
         <div className="fields">
@@ -96,8 +140,8 @@ export default function ManagePage() {
             <input id="code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
           </div>
           <div className="field">
-            <label htmlFor="email">Email</label>
-            <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <label htmlFor="token">Management token</label>
+            <input id="token" type="password" value={token} onChange={(e) => setToken(e.target.value)} />
           </div>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
@@ -111,10 +155,10 @@ export default function ManagePage() {
         <section className="panel">
           <h2>Your appointment</h2>
           <p>
-            <strong>{booking.service}</strong> — {formatDateLong(booking.date)}, {formatTime(booking.startTime)} to {formatTime(booking.endTime)}.
+            <strong>{booking.service?.name || booking.service}</strong> — {formatDateLong(booking.localStartDate)}, {formatTime(booking.localStartTime)} to {formatTime(booking.localEndTime)}.
           </p>
-          <p className="muted">Status: {booking.status} · Party size: {booking.partySize}</p>
-          {booking.status === "confirmed" && (
+          <p className="muted">Status: {booking.status} · Party size: {booking.partySize || 1}</p>
+          {booking.status === "CONFIRMED" && (
             <>
               <div className="actions" style={{ marginTop: 8 }}>
                 <button className="btn ghost" onClick={cancel} disabled={loading}>Cancel appointment</button>
