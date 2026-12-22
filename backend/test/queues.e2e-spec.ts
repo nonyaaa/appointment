@@ -364,4 +364,49 @@ describe('Queue management (e2e)', () => {
     const history = await authGet(token, `/api/v1/businesses/${business.id}/queue/tickets/${t1.id}/history`);
     expect(history.body.history.filter((h: any) => h.event === 'COMPLETED')).toHaveLength(1);
   });
+
+  it('lists only the signed-in customer queue tickets with live estimates', async () => {
+    const { session, business, branch, service } = await setupTenant('qm1@example.com');
+    const customer = await createUserSession(ctx, 'queue-customer@example.com');
+    const other = await createUserSession(ctx, 'other-customer@example.com');
+
+    const first = await createTicket(session.accessToken, business.id, {
+      branchId: branch.id,
+      customerName: 'Queue Customer',
+      customerEmail: 'Queue-Customer@Example.com',
+    });
+    const own = await createTicket(session.accessToken, business.id, {
+      branchId: branch.id,
+      serviceId: service.id,
+      customerName: 'Queue Customer',
+      customerEmail: 'queue-customer@example.com',
+    });
+    await createTicket(session.accessToken, business.id, {
+      branchId: branch.id,
+      customerName: 'Other Person',
+      customerEmail: 'other-customer@example.com',
+    });
+
+    const mine = await authGet(customer.accessToken, '/api/v1/queue-tickets/mine');
+    expect(mine.status).toBe(200);
+    expect(mine.body.tickets).toHaveLength(2);
+    const mineNumbers = mine.body.tickets.map((t: any) => t.ticketNumber).sort();
+    expect(mineNumbers).toEqual([first.ticket.ticketNumber, own.ticket.ticketNumber].sort());
+    expect(JSON.stringify(mine.body)).not.toContain('Other Person');
+    const activeOwn = mine.body.tickets.find((t: any) => t.ticketNumber === own.ticket.ticketNumber);
+    expect(activeOwn.status).toBe('WAITING');
+    expect(activeOwn.business.name).toBe(business.name);
+    expect(activeOwn.position).toBe(2);
+    // The ticket ahead is a walk-in (no service), so it uses the 15 minute fallback.
+    expect(activeOwn.estimatedWaitMinutes).toBe(15);
+    expect(activeOwn.estimateNote.toLowerCase()).toContain('estimate only');
+    expect(activeOwn.managementToken).toBeUndefined();
+
+    const otherMine = await authGet(other.accessToken, '/api/v1/queue-tickets/mine');
+    expect(otherMine.body.tickets).toHaveLength(1);
+    expect(otherMine.body.tickets[0].customerName).toBe('Other Person');
+
+    const anonymous = await request(server(ctx)).get('/api/v1/queue-tickets/mine');
+    expect(anonymous.status).toBe(401);
+  });
 });

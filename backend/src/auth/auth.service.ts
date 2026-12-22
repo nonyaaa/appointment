@@ -109,6 +109,17 @@ export class AuthService {
     return toUserResponse(user);
   }
 
+  async updateMe(userId: string, dto: { name?: string | null }): Promise<UserResponse> {
+    const updated = await this.prisma.user.updateMany({
+      where: { id: userId },
+      data: dto.name !== undefined ? { name: dto.name ?? null } : {},
+    });
+    if (updated.count === 0) {
+      throw new ApiError(401, 'UNAUTHENTICATED', 'Authentication required.');
+    }
+    return this.getMe(userId);
+  }
+
   async forgotPassword(dto: ForgotPasswordDto): Promise<MessageResponse> {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },

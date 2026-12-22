@@ -102,8 +102,30 @@ export default function QueueTicketPage({ params }) {
         </section>
       )}
 
-      {error && <p className="error" role="alert">{error}</p>}
-      {loading && !ticket && <p className="muted">Loading ticket...</p>}
+      {error && (
+        <div className="alert error" role="alert">
+          <span>{error}{error === "Unable to load ticket." ? " Check your link or token and try again." : ""}</span>
+          {token && (
+            <button className="btn ghost small" type="button" onClick={() => load()} disabled={loading}>Try again</button>
+          )}
+        </div>
+      )}
+      {loading && !ticket && (
+        <section className="ticket-card" aria-busy="true">
+          <div className="ticket-card-main">
+            <div style={{ display: "grid", gap: 8 }}>
+              <span className="skeleton" style={{ width: 90, height: 12 }} />
+              <span className="skeleton" style={{ width: 150, height: 58 }} />
+            </div>
+            <div style={{ display: "grid", gap: 8, justifyItems: "end" }}>
+              <span className="skeleton" style={{ width: 80, height: 12 }} />
+              <span className="skeleton" style={{ width: 170, height: 22 }} />
+            </div>
+          </div>
+          <span className="skeleton" style={{ width: "100%", height: 66, borderRadius: 12 }} />
+          <span className="skeleton" style={{ width: "100%", height: 110, borderRadius: 12 }} />
+        </section>
+      )}
 
       {ticket && (
         <section className="ticket-card">
@@ -187,6 +209,12 @@ export default function QueueTicketPage({ params }) {
           </p>
         </section>
       )}
+
+      <div className="actions" style={{ justifyContent: "center", marginTop: 16 }}>
+        <a className="btn ghost small" href="/">Browse companies</a>
+        <a className="btn ghost small" href="/account">My account</a>
+        <a className="btn ghost small" href="/manage">Manage a booking</a>
+      </div>
     </main>
   );
 }

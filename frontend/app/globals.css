@@ -989,6 +989,141 @@ td { font-variant-numeric: tabular-nums; }
 .ticket-card-footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .privacy-note { font-size: 12px; border-top: 1px solid var(--line); padding-top: 12px; margin: 0; }
 
+/* Stage 8: customer experience polish */
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -70px;
+  z-index: 100;
+  background: var(--accent);
+  color: var(--accent-fg);
+  padding: 10px 14px;
+  border-radius: 8px;
+  text-decoration: none;
+  font-weight: 600;
+  transition: top 0.2s ease;
+}
+.skip-link:focus { top: 8px; }
+
+.alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--accent-soft);
+  font-size: 14px;
+  margin: 0;
+}
+.alert.error { border-color: rgba(179, 38, 30, 0.35); background: rgba(179, 38, 30, 0.08); color: var(--danger); }
+.alert.success { border-color: rgba(27, 122, 67, 0.35); background: rgba(27, 122, 67, 0.1); color: var(--ok); }
+.field-error { color: var(--danger); font-size: 12px; }
+.field input[aria-invalid="true"], .field textarea[aria-invalid="true"], .field select[aria-invalid="true"] { border-color: var(--danger); }
+.empty-state { display: grid; gap: 6px; justify-items: start; }
+.empty-state strong { font-family: var(--font-display); font-size: 16px; }
+.empty-state p { margin: 0; font-size: 13px; }
+
+/* Discovery */
+.discovery-search { padding: 14px 18px; }
+.search-row { display: flex; gap: 8px; align-items: center; }
+.search-row input { flex: 1; min-width: 0; }
+
+/* Branch cards & opening hours */
+.branch-list { display: grid; gap: 12px; }
+.branch-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  background: var(--surface-solid);
+  display: grid;
+  gap: 8px;
+}
+.branch-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.branch-card h3 { font-size: 17px; }
+.branch-today { font-size: 13px; margin: 0; }
+.branch-summary { display: grid; gap: 8px; }
+.holiday-note { font-size: 12px; margin: 0; color: var(--warn); }
+.hours-details summary { cursor: pointer; font-size: 13px; color: var(--accent); font-weight: 600; }
+.hours-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.hours-list li { display: flex; justify-content: space-between; gap: 14px; padding: 2px 0; }
+.hours-list li.today { color: var(--fg); font-weight: 600; }
+
+/* Availability calendar */
+.booking-calendar-row { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 760px) { .booking-calendar-row { grid-template-columns: 1fr; } }
+.booking-times { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.times-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.cal-cell { position: relative; }
+.cal-cell.has-slots { font-weight: 600; }
+.cal-slot-dot { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+.cal-cell.selected .cal-slot-dot { background: var(--accent-fg); }
+.booking-times .empty-state { border: 1px dashed var(--line); border-radius: 12px; padding: 14px; }
+
+/* Booking confirmation & signed-in hint */
+.booking-confirm .ticket-stub { min-width: 190px; }
+.booking-confirm .code { font-size: 28px; letter-spacing: 0.08em; }
+.signed-in-box {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--accent-soft);
+  font-size: 14px;
+}
+
+/* Account & reschedule */
+.account-queue-list { display: grid; gap: 12px; }
+.account-queue-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-solid);
+  padding: 14px;
+  box-shadow: var(--shadow);
+}
+.account-queue-card.active { border-color: var(--accent); }
+.account-queue-main { display: flex; gap: 14px; align-items: center; }
+@media (max-width: 520px) { .account-queue-main { flex-direction: column; align-items: flex-start; } }
+.reschedule-box {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  display: grid;
+  gap: 12px;
+}
+.inline-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border: 1px dashed var(--danger);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.appointment-detail-panel { border-color: var(--accent); }
+
+/* Responsive navigation & spacing */
+@media (max-width: 760px) {
+  .top { padding-block: 10px; }
+  .top-inner { flex-wrap: wrap; row-gap: 8px; }
+  .nav { flex-wrap: wrap; gap: 4px; }
+  .nav a { font-size: 13px; padding: 5px 8px; }
+  .hero-photo { min-height: 280px; padding: 26px 20px; margin-inline: 12px; }
+  .page-hero { padding: 20px 18px; min-height: 170px; }
+  .wrap { padding-block: 20px 40px; gap: 16px; }
+  .panel { padding: 16px; }
+  .stepper-item { padding: 6px 10px; font-size: 12px; }
+  .biz-banner { padding: 18px 16px; min-height: 160px; }
+  .summary-card { position: static; }
+  .actions .btn { flex: 1 1 auto; }
+  .queue-display-large { min-height: 170px; }
+  .queue-display-large .queue-display-number { font-size: 52px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }

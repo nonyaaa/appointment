@@ -132,6 +132,40 @@ export class QueuesService {
     };
   }
 
+  /**
+   * Queue tickets for the signed-in customer, matched by the ticket contact
+   * email. Returns only the caller's own tickets with live position/estimate
+   * for active tickets; no management tokens are exposed here.
+   */
+  async listForCustomer(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (!user?.email) return { tickets: [] };
+    const rows = await this.prisma.queueTicket.findMany({
+      where: { customerEmail: { equals: user.email, mode: 'insensitive' } },
+      include: queueInclude,
+      orderBy: { createdAt: 'desc' },
+      take: 25,
+    });
+    const tickets = [];
+    for (const row of rows) {
+      const active = row.status === 'WAITING' || row.status === 'CALLED' || row.status === 'SERVING';
+      const estimate = active ? await this.estimateForTicket(row, row.branchId, row.id) : null;
+      tickets.push({
+        ...this.toResponse(row),
+        position: estimate ? estimate.position : null,
+        estimatedWaitMinutes: estimate ? estimate.estimatedWaitMinutes : null,
+        estimateBasis: estimate
+          ? {
+              customersAhead: estimate.customersAhead,
+              averageServiceMinutes: estimate.averageServiceMinutes,
+            }
+          : null,
+        estimateNote: ESTIMATE_NOTE,
+      });
+    }
+    return { tickets };
+  }
+
   async list(businessId: string, query: { branchId?: string; status?: QueueTicketStatus; page?: number; limit?: number }) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 50;

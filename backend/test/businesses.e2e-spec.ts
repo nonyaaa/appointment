@@ -366,4 +366,34 @@ describe('Business onboarding and authorization (e2e)', () => {
       'Beauty',
     ]);
   });
+
+  it('searches published businesses by service and branch and returns active branch summaries', async () => {
+    const owner = await createUserSession(ctx, 'discovery@example.com');
+    const created = await postBusiness(owner.accessToken, { name: 'Hidden Spa' });
+    const business = created.body.business;
+    await ctx.prisma.business.update({ where: { id: business.id }, data: { publishedAt: new Date() } });
+    await ctx.prisma.branch.create({
+      data: { businessId: business.id, name: 'Kazanchis Branch', address: 'Kazanchis Road', isActive: true },
+    });
+    await ctx.prisma.branch.create({
+      data: { businessId: business.id, name: 'Closed Branch', address: 'Nowhere', isActive: false },
+    });
+    await ctx.prisma.service.create({
+      data: { businessId: business.id, name: 'Aromatherapy Facial', durationMinutes: 45, isActive: true },
+    });
+
+    const byService = await request(server(ctx)).get('/api/v1/public/businesses?q=aromatherapy');
+    expect(byService.status).toBe(200);
+    const fromService = byService.body.businesses.find((item: any) => item.name === 'Hidden Spa');
+    expect(fromService).toBeTruthy();
+    expect(fromService.branches).toEqual([
+      expect.objectContaining({ name: 'Kazanchis Branch', address: 'Kazanchis Road' }),
+    ]);
+
+    const byAddress = await request(server(ctx)).get('/api/v1/public/businesses?q=kazanchis');
+    expect(byAddress.body.businesses.map((item: any) => item.name)).toContain('Hidden Spa');
+
+    const missing = await request(server(ctx)).get('/api/v1/public/businesses?q=no-such-service-xyz');
+    expect(missing.body.businesses).toHaveLength(0);
+  });
 });

@@ -26,13 +26,14 @@ export default function RootLayout({ children }) {
         />
       </head>
       <body>
+        <a className="skip-link" href="#main-content">Skip to main content</a>
         <header className="top">
           <div className="top-inner">
-            <Link href="/" className="brand">
+            <Link href="/" className="brand" aria-label="Slotwise home">
               <span className="brand-mark" aria-hidden="true" />
               Slotwise
             </Link>
-            <nav className="nav" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <nav className="nav" aria-label="Main navigation">
               <BackButton />
               <Link href="/manage">Manage booking</Link>
               <Link href="/account">My account</Link>
@@ -42,7 +43,9 @@ export default function RootLayout({ children }) {
             </nav>
           </div>
         </header>
-        {children}
+        <div id="main-content" tabIndex={-1}>
+          {children}
+        </div>
       </body>
     </html>
   );

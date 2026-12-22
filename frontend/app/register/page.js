@@ -51,15 +51,31 @@ export default function RegisterPage() {
             </div>
             <div className="field">
               <label htmlFor="password">Password (at least 10 characters)</label>
-              <input id="password" type="password" required minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+              <input
+                id="password"
+                type="password"
+                required
+                minLength={10}
+                value={password}
+                onChange={(e) => { setPassword(e.target.value); setError(""); }}
+                autoComplete="new-password"
+                aria-describedby="password-hint"
+              />
+              <span id="password-hint" className="muted" style={{ fontSize: 12 }}>
+                {password.length > 0 && password.length < 10
+                  ? `${10 - password.length} more character${10 - password.length === 1 ? "" : "s"} needed.`
+                  : "Use at least 10 characters."}
+              </span>
             </div>
-            {error && <p className="error" role="alert">{error}</p>}
-            {done && <p className="summary">Account created. Check your email to verify your account, then sign in.</p>}
-            <button className="btn btn-primary" type="submit" disabled={loading}>
-              {loading ? "Creating..." : "Create account"}
-            </button>
+            {error && <p className="alert error" role="alert">{error}</p>}
+            {done && <p className="alert success" role="status">Account created. Check your email to verify your account, then sign in.</p>}
+            <div className="actions">
+              <button className="btn btn-primary" type="submit" disabled={loading || password.length < 10}>
+                {loading ? "Creating..." : "Create account"}
+              </button>
+            </div>
             <p className="muted" style={{ marginTop: 12 }}>
-              Already have an account? <Link href="/dashboard">Sign in</Link>
+              Already have an account? <Link href="/account">Sign in</Link>
             </p>
           </form>
         </div>

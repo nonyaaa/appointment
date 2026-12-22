@@ -12,6 +12,7 @@ export interface PublicBusinessSummary {
   categoryName: string | null;
   timezone: string;
   isPublished: true;
+  branches: Array<{ id: string; name: string; address: string | null }>;
   createdAt: string;
 }
 
@@ -59,12 +60,32 @@ export class PublicService {
         { slug: { contains: q, mode: 'insensitive' } },
         { category: { name: { contains: q, mode: 'insensitive' } } },
         { category: { slug: { contains: q, mode: 'insensitive' } } },
+        { services: { some: { isActive: true, name: { contains: q, mode: 'insensitive' } } } },
+        { services: { some: { isActive: true, description: { contains: q, mode: 'insensitive' } } } },
+        {
+          branches: {
+            some: {
+              isActive: true,
+              OR: [
+                { name: { contains: q, mode: 'insensitive' } },
+                { address: { contains: q, mode: 'insensitive' } },
+              ],
+            },
+          },
+        },
       ];
     }
 
     const rows = await this.prisma.business.findMany({
       where,
-      include: { category: true },
+      include: {
+        category: true,
+        branches: {
+          where: { isActive: true },
+          select: { id: true, name: true, address: true },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
       orderBy: [{ name: 'asc' }],
     });
 
@@ -171,6 +192,7 @@ export class PublicService {
       categoryName: row.category?.name ?? null,
       timezone: row.timezone,
       isPublished: true,
+      branches: (row.branches ?? []).map((b: any) => ({ id: b.id, name: b.name, address: b.address ?? null })),
       createdAt: row.createdAt.toISOString(),
     };
   }

@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { closeTestApp, createTestApp, resetDatabase, type TestApp } from './helpers/test-app.js';
 import {
+  createUserSession,
   extractRefreshCookie,
   hasRefreshCookie,
   loginUser,
@@ -363,5 +364,33 @@ describe('Authentication (e2e)', () => {
       .send({ email: 'bob@example.com', password: TEST_PASSWORD, admin: true });
     expect(loginWithExtra.status).toBe(400);
     expect(loginWithExtra.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('updates the display name with PATCH /me and requires authentication', async () => {
+    const session = await createUserSession(ctx, 'profile@example.com', TEST_PASSWORD, 'Old Name');
+
+    const updated = await request(server(ctx))
+      .patch('/api/v1/me')
+      .set('Authorization', `Bearer ${session.accessToken}`)
+      .send({ name: '  New Name  ' });
+    expect(updated.status).toBe(200);
+    expect(updated.body).toMatchObject({ email: 'profile@example.com', name: 'New Name' });
+    expect(updated.body).not.toHaveProperty('passwordHash');
+
+    const cleared = await request(server(ctx))
+      .patch('/api/v1/me')
+      .set('Authorization', `Bearer ${session.accessToken}`)
+      .send({ name: '' });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.name).toBeNull();
+
+    const tooLong = await request(server(ctx))
+      .patch('/api/v1/me')
+      .set('Authorization', `Bearer ${session.accessToken}`)
+      .send({ name: 'x'.repeat(121) });
+    expect(tooLong.status).toBe(400);
+
+    const anonymous = await request(server(ctx)).patch('/api/v1/me').send({ name: 'Nobody' });
+    expect(anonymous.status).toBe(401);
   });
 });
