@@ -57,6 +57,13 @@ export default function AccountPage() {
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
   const [tab, setTab] = useState("upcoming");
+
+  useEffect(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get("tab");
+      if (TABS.some((x) => x.key === t)) setTab(t);
+    } catch {}
+  }, []);
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -181,6 +188,7 @@ export default function AccountPage() {
       setUser(me);
       setProfileName(me.name || "");
       setAppointments([]);
+      try { window.dispatchEvent(new Event("slotwise-auth-changed")); } catch {}
     } catch (e) {
       setAuthError(e.message);
     } finally {
@@ -192,6 +200,7 @@ export default function AccountPage() {
     await logoutUser();
     clearSession();
     setUser(null);
+    try { window.dispatchEvent(new Event("slotwise-auth-changed")); } catch {}
     setAppointments([]);
     setQueueTickets([]);
     setSelected(null);
@@ -334,6 +343,7 @@ export default function AccountPage() {
       setUser(updated);
       setProfileName(updated.name || "");
       setProfileMessage("Profile updated.");
+      try { window.dispatchEvent(new Event("slotwise-auth-changed")); } catch {}
     } catch (e) {
       setProfileError(e.message);
     } finally {

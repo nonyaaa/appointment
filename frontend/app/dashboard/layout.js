@@ -99,6 +99,7 @@ export default function DashboardLayout({ children }) {
       await loginUser(email, password);
       const me = await fetchMe();
       setUser(me);
+      try { window.dispatchEvent(new Event("slotwise-auth-changed")); } catch {}
     } catch (e) {
       setError(e.message);
     } finally {
@@ -109,6 +110,7 @@ export default function DashboardLayout({ children }) {
   async function signOut() {
     await logoutUser();
     setUser(null);
+    try { window.dispatchEvent(new Event("slotwise-auth-changed")); } catch {}
     setBusinesses([]);
     setBusinessId("");
   }
