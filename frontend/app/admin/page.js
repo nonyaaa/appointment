@@ -289,15 +289,9 @@ export default function PlatformAdminPage() {
   ];
 
   return (
-    <main className="wrap">
-      <div className="actions" style={{ justifyContent: "space-between" }}>
-        <h1>Platform administration</h1>
-        <div className="actions">
-          <span className="badge">{platformAdmin.role}</span>
-          <button className="btn ghost small" onClick={signOut}>Sign out</button>
-        </div>
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
+    <main className="admin-page">
+      <h1 style={{ padding: "24px 24px 0" }}>Platform administration</h1>
+      {error && <p className="error" role="alert" style={{ padding: "0 24px" }}>{error}</p>}
 
       <div className="admin-shell">
         <aside className="admin-sidebar">
@@ -317,6 +311,7 @@ export default function PlatformAdminPage() {
           <div className="sidebar-bottom">
             <div className="sidebar-admin-info">
               <strong>{user?.name || "Administrator"}</strong>
+              <span className="sidebar-admin-role">{platformAdmin?.role || ""}</span>
               <span>{user?.email || ""}</span>
             </div>
             <button className="btn ghost small" onClick={signOut}>Sign out</button>

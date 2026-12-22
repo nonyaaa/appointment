@@ -131,6 +131,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .top-inner { max-width: 1100px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .top-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .top-right { display: flex; align-items: center; gap: 8px; }
+.admin-page { max-width: none; margin: 0; padding: 0; display: block; }
 .admin-shell { display: flex; gap: 0; align-items: stretch; min-height: calc(100vh - 80px); }
 .admin-sidebar { width: 260px; flex-shrink: 0; background: linear-gradient(180deg, #1f2937 0%, #111827 100%); color: #f9fafb; padding: 24px 16px; display: flex; flex-direction: column; gap: 8px; position: sticky; top: 0; height: calc(100vh - 72px); overflow-y: auto; }
 .admin-sidebar h2 { margin: 0 0 12px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; color: #9ca3af; }
@@ -142,6 +143,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .sidebar-admin-info { display: grid; gap: 2px; padding: 8px 4px; }
 .sidebar-admin-info strong { color: #fff; font-size: 14px; }
 .sidebar-admin-info span { color: #9ca3af; font-size: 12px; word-break: break-all; }
+.sidebar-admin-role { color: #ffcb7d; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
 .admin-content { min-width: 0; }
 .perm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
 .perm-grid label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
