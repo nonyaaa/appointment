@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, loginUser, logoutUser, fetchMe } from "../../lib/api";
+import Link from "next/link";
 
 const PERMISSIONS = [
   "OVERVIEW_READ",
@@ -293,36 +294,53 @@ export default function PlatformAdminPage() {
   ];
 
   return (
-    <main className="admin-page">
-      <h1 style={{ padding: "24px 24px 0" }}>Platform administration</h1>
-      {error && <p className="error" role="alert" style={{ padding: "0 24px" }}>{error}</p>}
+    <div className="dash-shell">
+      <aside className="dash-sidebar">
+        <div className="dash-brand-row">
+          <Link href="/admin" className="dash-brand">
+            <span className="brand-mark qmark" aria-hidden="true">
+              <svg viewBox="0 0 32 32" width="24" height="24" fill="none">
+                <circle cx="15" cy="15" r="8.5" stroke="currentColor" strokeWidth="3" />
+                <path d="M19.5 19.5 25 25" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                <circle cx="24.5" cy="8" r="2.2" fill="#ffcb7d" />
+              </svg>
+            </span>
+            QfromHome
+          </Link>
+        </div>
 
-      <div className="admin-shell">
-        <aside className="admin-sidebar">
-          <h2>Menu</h2>
-          <div className="sidebar-nav">
+        <nav className="dash-nav">
+          <div className="dash-nav-group">
+            <div className="dash-nav-title">Platform</div>
             {navItems.map((item) => (
               <button
                 key={item.key}
                 type="button"
-                className={`sidebar-item ${tab === item.key ? "active" : ""}`}
+                className={`dash-link ${tab === item.key ? "active" : ""}`}
                 onClick={() => setTab(item.key)}
+                style={{ border: "none", background: "transparent", width: "100%", textAlign: "left", cursor: "pointer" }}
               >
                 {item.label}
               </button>
             ))}
           </div>
-          <div className="sidebar-bottom">
-            <div className="sidebar-admin-info">
-              <strong>{user?.name || "Administrator"}</strong>
-              <span className="sidebar-admin-role">{platformAdmin?.role || ""}</span>
-              <span>{user?.email || ""}</span>
-            </div>
-            <button className="btn ghost small" onClick={signOut}>Sign out</button>
-          </div>
-        </aside>
+        </nav>
 
-        <section className="admin-content">
+        <div className="dash-user">
+          <div className="dash-user-row">
+            <span className="avatar" aria-hidden="true">{(user?.name || "A").slice(0, 1).toUpperCase()}</span>
+            <div style={{ minWidth: 0 }}>
+              <div className="dash-user-name">{user?.name || "Administrator"}</div>
+              <div className="dash-user-email">{platformAdmin?.role || ""}</div>
+              <div className="dash-user-email">{user?.email || ""}</div>
+            </div>
+          </div>
+          <button className="dash-signout" onClick={signOut}>Sign out</button>
+        </div>
+      </aside>
+
+      <main className="dash-main">
+        {error && <p className="error" role="alert">{error}</p>}
           {tab === "overview" && overview && (
             <section className="panel">
               <div className="stat-grid">
@@ -618,8 +636,7 @@ export default function PlatformAdminPage() {
               </div>
             </section>
           )}
-        </section>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

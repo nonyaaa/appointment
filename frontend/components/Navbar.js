@@ -39,8 +39,8 @@ export default function Navbar() {
               <span className="brand-name">
                 Qfrom<em>Home</em>
               </span>
-              <span className="badge" style={{ marginLeft: 8 }}>Platform</span>
             </Link>
+            <span style={{ marginLeft: 20, color: "#f6fbf8", fontWeight: 600, fontSize: 15, whiteSpace: "nowrap" }}>Platform Administrator</span>
           </div>
           <div className="top-right">
             <ThemeToggle />
