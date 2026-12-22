@@ -1,10 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { api, getSession } from "../../../lib/api";
 import { IMAGES } from "../../../lib/images";
 
-const BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1";
 const ACTIVE_STATUSES = ["WAITING", "CALLED", "SERVING"];
 const POLL_MS = 15000;
 
@@ -12,56 +11,82 @@ function statusLabel(status) {
   return String(status || "").toLowerCase().replace(/_/g, " ");
 }
 
+function referenceMatches(reference, ticket) {
+  const wanted = String(reference || "").trim().toLowerCase();
+  if (!wanted) return false;
+  const number = String(ticket.ticketNumber);
+  return (
+    wanted === `t-${number}` ||
+    wanted === `ticket-${number}` ||
+    wanted === number ||
+    wanted === String(ticket.id || "").toLowerCase()
+  );
+}
+
 export default function QueueTicketPage({ params }) {
-  const searchParams = useSearchParams();
-  const reference = params?.reference;
-  const [token, setToken] = useState(searchParams.get("token") || "");
-  const [inputToken, setInputToken] = useState("");
-  const [data, setData] = useState(null);
+  const reference = params?.reference || "";
+  const [ticket, setTicket] = useState(null);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState(null);
+  const [nextPath, setNextPath] = useState("");
   const timerRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      if (window.location.pathname.startsWith("/")) setNextPath(window.location.pathname);
+    } catch {}
+  }, []);
 
   const load = useCallback(
     async (silent = false) => {
-      if (!reference || !token) {
-        setError("Management token required.");
+      if (!getSession().accessToken) {
+        setNeedsSignIn(true);
+        setLoading(false);
         return;
       }
       if (!silent) setLoading(true);
       try {
-        const res = await fetch(`${BASE}/queue-tickets/guest/${encodeURIComponent(reference)}`, {
-          headers: { "X-Management-Token": token },
-          cache: "no-store",
-        });
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(body?.error?.message || body?.message || "Unable to load ticket.");
-        setData(body);
-        setUpdatedAt(new Date());
-        setError("");
+        const res = await api.get("/queue-tickets/mine");
+        const match = (res.tickets || []).find((item) => referenceMatches(reference, item));
+        if (match) {
+          setTicket(match);
+          setNeedsSignIn(false);
+          setError("");
+          setUpdatedAt(new Date());
+        } else {
+          setTicket(null);
+          setError("No queue ticket matches this link for your account. Sign in with the email you gave the business.");
+        }
       } catch (e) {
-        if (!silent) setError(e.message);
+        if (e.status === 401) {
+          setTicket(null);
+          setNeedsSignIn(true);
+        } else if (!silent) {
+          setError(e.message || "Unable to load ticket.");
+        }
       } finally {
         if (!silent) setLoading(false);
       }
     },
-    [reference, token],
+    [reference],
   );
 
   useEffect(() => {
-    if (token) load();
-  }, [token, load]);
+    load();
+  }, [load]);
 
   useEffect(() => {
-    if (!token || !data) return undefined;
-    if (!ACTIVE_STATUSES.includes(data.ticket?.status)) return undefined;
+    if (!ticket || !ACTIVE_STATUSES.includes(ticket.status)) return undefined;
     timerRef.current = setInterval(() => load(true), POLL_MS);
     return () => clearInterval(timerRef.current);
-  }, [token, data, load]);
+  }, [ticket, load]);
 
-  const ticket = data?.ticket;
-  const position = data?.position;
+  const signInHref = nextPath ? `/account?next=${encodeURIComponent(nextPath)}` : "/account";
+  const registerHref = nextPath ? `/register?next=${encodeURIComponent(nextPath)}` : "/register";
+
+  const position = ticket?.position;
   const isWaiting = ticket?.status === "WAITING";
   const isTurn = ticket?.status === "CALLED" || ticket?.status === "SERVING";
 
@@ -82,35 +107,32 @@ export default function QueueTicketPage({ params }) {
         </div>
       </div>
 
-      {!token && (
-        <section className="panel">
-          <div className="panel-head"><span className="step">Private access</span><h2>Enter your management token</h2></div>
-          <div className="field">
-            <label htmlFor="queue-token">Management token</label>
-            <input
-              id="queue-token"
-              value={inputToken}
-              onChange={(e) => setInputToken(e.target.value)}
-              placeholder="Paste the token from your confirmation"
-            />
+      {needsSignIn && (
+        <section className="panel signin-gate">
+          <div className="panel-head">
+            <span className="step">Account required</span>
+            <h2>Sign in to track your queue ticket</h2>
           </div>
+          <p className="lede">
+            Queue tickets are linked to your account. Sign in or create an account with the email you gave the business.
+          </p>
           <div className="actions">
-            <button className="btn" type="button" onClick={() => setToken(inputToken.trim())} disabled={!inputToken.trim()}>
-              Show my ticket
-            </button>
+            <a className="btn" href={signInHref}>Sign in</a>
+            <a className="btn ghost" href={registerHref}>Create account</a>
           </div>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+            After you sign in, you come back to this ticket page. You can also see all your tickets in My account.
+          </p>
         </section>
       )}
 
-      {error && (
+      {!needsSignIn && error && (
         <div className="alert error" role="alert">
-          <span>{error}{error === "Unable to load ticket." ? " Check your link or token and try again." : ""}</span>
-          {token && (
-            <button className="btn ghost small" type="button" onClick={() => load()} disabled={loading}>Try again</button>
-          )}
+          <span>{error}</span>
+          <button className="btn ghost small" type="button" onClick={() => load()} disabled={loading}>Try again</button>
         </div>
       )}
-      {loading && !ticket && (
+      {loading && !ticket && !needsSignIn && (
         <section className="ticket-card" aria-busy="true">
           <div className="ticket-card-main">
             <div style={{ display: "grid", gap: 8 }}>
@@ -146,7 +168,7 @@ export default function QueueTicketPage({ params }) {
             <strong>{positionText}</strong>
             {isWaiting && (
               <span className="muted">
-                {data.estimateBasis?.customersAhead ?? 0} customer{(data.estimateBasis?.customersAhead ?? 0) === 1 ? "" : "s"} ahead of you
+                {ticket.estimateBasis?.customersAhead ?? 0} customer{(ticket.estimateBasis?.customersAhead ?? 0) === 1 ? "" : "s"} ahead of you
               </span>
             )}
           </div>
@@ -163,8 +185,8 @@ export default function QueueTicketPage({ params }) {
             <div>
               <span className="ticket-card-label">Estimated waiting time</span>
               <strong>
-                {isWaiting && data.estimatedWaitMinutes != null
-                  ? `~${data.estimatedWaitMinutes} min (estimate)`
+                {isWaiting && ticket.estimatedWaitMinutes != null
+                  ? `~${ticket.estimatedWaitMinutes} min (estimate)`
                   : isTurn
                     ? "It's your turn now"
                     : "Not applicable"}
@@ -187,10 +209,10 @@ export default function QueueTicketPage({ params }) {
           </div>
 
           <p className="estimate-note">
-            {data.estimateNote ||
+            {ticket.estimateNote ||
               "This is an estimate only, not a guarantee. It uses the customers ahead of you and the duration of their services."}
-            {isWaiting && data.estimateBasis
-              ? ` Average service time here: about ${data.estimateBasis.averageServiceMinutes} min.`
+            {isWaiting && ticket.estimateBasis
+              ? ` Average service time here: about ${ticket.estimateBasis.averageServiceMinutes} min.`
               : ""}
           </p>
 
@@ -205,7 +227,6 @@ export default function QueueTicketPage({ params }) {
 
           <p className="muted privacy-note">
             This page shows only your ticket. Other customers&apos; names and contact details are never shown.
-            Keep your private link safe.
           </p>
         </section>
       )}
@@ -213,7 +234,6 @@ export default function QueueTicketPage({ params }) {
       <div className="actions" style={{ justifyContent: "center", marginTop: 16 }}>
         <a className="btn ghost small" href="/">Browse companies</a>
         <a className="btn ghost small" href="/account">My account</a>
-        <a className="btn ghost small" href="/manage">Manage a booking</a>
       </div>
     </main>
   );

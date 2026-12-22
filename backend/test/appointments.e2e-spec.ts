@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { Writable } from 'node:stream';
 import pino from 'pino';
 import request from 'supertest';
-import { sha256Hex } from '../src/common/crypto/tokens.js';
 import { REDACT_PATHS } from '../src/common/logging/logger.factory.js';
 import { isoDayOfWeek } from '../src/common/time/timezone.js';
 import { NotificationOutboxService } from '../src/notifications/notification-outbox.service.js';
@@ -158,99 +157,49 @@ describe('Appointments (e2e)', () => {
     expect(ownerByReference.status).toBe(200);
   });
 
-  it('creates a guest booking with a hashed token, expiry, and secure management', async () => {
-    const setup = await setupBooking(ctx, 'guest-booking-owner@example.com');
+  it('requires sign-in to book and rejects guest booking fields', async () => {
+    const setup = await setupBooking(ctx, 'auth-required-owner@example.com');
     const startsAt = localSlot(setup.date, '09:00');
+    const target = targetFor(setup, startsAt, { customerNotes: 'Window seat' });
 
-    const response = await guestBook(
-      ctx,
-      targetFor(setup, startsAt, { customerNotes: 'Window seat' }),
-      { name: 'Guest Person', email: 'guest-person@example.com', phone: '+251911000000' },
-    );
-    expect(response.status).toBe(201);
-    const appointment = response.body.appointment;
-    const token = response.body.managementToken as string;
-    const tokenExpiresAt = response.body.managementTokenExpiresAt as string;
+    const anonymous = await request(server(ctx))
+      .post('/api/v1/appointments')
+      .send({ ...target, guestName: 'Guest Person', guestEmail: 'guest-person@example.com' });
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.body.error.code).toBe('UNAUTHENTICATED');
+    expect(await ctx.prisma.appointment.count()).toBe(0);
 
-    expect(token).toMatch(/^[A-Za-z0-9_-]{40,}$/);
-    expect(tokenExpiresAt).toBe(
-      new Date(new Date(appointment.endsAt).getTime() + 30 * 86_400_000).toISOString(),
-    );
-    expect(appointment).toMatchObject({
-      isGuest: true,
-      customerUserId: null,
+    const customer = await createUserSession(ctx, 'customer-booker@example.com', TEST_PASSWORD, 'Customer Booker');
+    const withGuestFields = await request(server(ctx))
+      .post('/api/v1/appointments')
+      .set('Authorization', `Bearer ${customer.accessToken}`)
+      .send({ ...target, guestName: 'Guest Person', guestEmail: 'guest-person@example.com' });
+    expect(withGuestFields.status).toBe(400);
+    expect(withGuestFields.body.error.code).toBe('VALIDATION_ERROR');
+
+    // Guest management routes are removed; managing a booking needs sign-in.
+    const guestLookup = await request(server(ctx)).get('/api/v1/appointments/guest/APT-0000-0000');
+    expect(guestLookup.status).toBe(404);
+
+    const booked = await request(server(ctx))
+      .post('/api/v1/appointments')
+      .set('Authorization', `Bearer ${customer.accessToken}`)
+      .send(target);
+    expect(booked.status).toBe(201);
+    expect(booked.body.managementToken).toBeUndefined();
+    expect(booked.body.appointment).toMatchObject({
+      isGuest: false,
+      customerUserId: customer.userId,
       status: 'CONFIRMED',
       customer: {
-        name: 'Guest Person',
-        email: 'guest-person@example.com',
-        phone: '+251911000000',
+        name: 'Customer Booker',
+        email: 'customer-booker@example.com',
         notes: 'Window seat',
       },
     });
-
-    // Only the SHA-256 hash is stored; the plaintext token appears nowhere.
-    const row = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: appointment.id } });
-    expect(row.managementTokenHash).toBe(sha256Hex(token));
-    expect(row.managementTokenHash).not.toBe(token);
-    expect(row.managementTokenExpiresAt?.toISOString()).toBe(tokenExpiresAt);
-    const storedState = JSON.stringify({
-      appointment: row,
-      outbox: await ctx.prisma.notificationOutbox.findMany(),
-      history: await ctx.prisma.appointmentHistory.findMany(),
-      audits: await ctx.prisma.auditLog.findMany(),
-      idempotency: await ctx.prisma.bookingIdempotency.findMany(),
-    });
-    expect(storedState).not.toContain(token);
-
-    // Guest retrieval requires the token in the header.
-    const guestGet = await request(server(ctx))
-      .get(`/api/v1/appointments/guest/${appointment.bookingReference}`)
-      .set('X-Management-Token', token);
-    expect(guestGet.status).toBe(200);
-    expect(guestGet.body.appointment.id).toBe(appointment.id);
-    expect(JSON.stringify(guestGet.body)).not.toContain(token);
-
-    // Booking reference alone is not a credential.
-    const noToken = await request(server(ctx)).get(
-      `/api/v1/appointments/guest/${appointment.bookingReference}`,
-    );
-    expect(noToken.status).toBe(404);
-    expect(noToken.body.error.code).toBe('APPOINTMENT_NOT_FOUND');
-    expect(noToken.body.error.message).toBe('Appointment not found.');
-
-    const wrongToken = await request(server(ctx))
-      .get(`/api/v1/appointments/guest/${appointment.bookingReference}`)
-      .set('X-Management-Token', 'not-the-real-token');
-    expect(wrongToken.status).toBe(404);
-    expect(wrongToken.body.error.code).toBe(noToken.body.error.code);
-    expect(wrongToken.body.error.message).toBe(noToken.body.error.message);
-
-    const unknownReference = await request(server(ctx))
-      .get('/api/v1/appointments/guest/APT-0000-0000')
-      .set('X-Management-Token', token);
-    expect(unknownReference.status).toBe(404);
-    expect(unknownReference.body.error.message).toBe('Appointment not found.');
-
-    // Business dashboard responses never expose the token or its hash.
-    const businessGet = await setup.api.get(
-      `/api/v1/businesses/${setup.tenant.business.id}/appointments/${appointment.id}`,
-    );
-    expect(businessGet.status).toBe(200);
-    const businessJson = JSON.stringify(businessGet.body);
-    expect(businessJson).not.toContain(token);
-    expect(businessJson).not.toContain('managementToken');
-    expect(businessJson).not.toContain(sha256Hex(token));
-
-    // Management access expires 30 days after the appointment ends.
-    await ctx.prisma.appointment.update({
-      where: { id: appointment.id },
-      data: { managementTokenExpiresAt: new Date(Date.now() - 1000) },
-    });
-    const expired = await request(server(ctx))
-      .get(`/api/v1/appointments/guest/${appointment.bookingReference}`)
-      .set('X-Management-Token', token);
-    expect(expired.status).toBe(404);
-    expect(expired.body.error.message).toBe('Appointment not found.');
+    const row = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: booked.body.appointment.id } });
+    expect(row.isGuest).toBe(false);
+    expect(row.managementTokenHash).toBeNull();
   });
 
   it('rejects invalid service, branch, staff, and tenant combinations', async () => {
@@ -494,7 +443,7 @@ describe('Appointments (e2e)', () => {
     expect(badInstant.status).toBe(400);
     expect(badInstant.body.error.code).toBe('VALIDATION_ERROR');
 
-    const missingGuestFields = await request(server(ctx))
+    const anonymous = await request(server(ctx))
       .post('/api/v1/appointments')
       .send({
         businessId: setup.tenant.business.id,
@@ -502,12 +451,8 @@ describe('Appointments (e2e)', () => {
         serviceId: setup.service.id,
         startsAt: localSlot(setup.date, '09:00'),
       });
-    expect(missingGuestFields.status).toBe(400);
-    expect(missingGuestFields.body.error.code).toBe('VALIDATION_ERROR');
-    const fields = (missingGuestFields.body.error.details as Array<{ field: string }>).map(
-      (issue) => issue.field,
-    );
-    expect(fields).toEqual(expect.arrayContaining(['guestName', 'guestEmail']));
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.body.error.code).toBe('UNAUTHENTICATED');
 
     const customer = await createUserSession(ctx, 'no-guest-fields@example.com');
     const guestFieldsWithAuth = await authBook(
@@ -812,17 +757,15 @@ describe('Appointments (e2e)', () => {
     const t1100 = localSlot(setup.date, '11:00');
     const t1200 = localSlot(setup.date, '12:00');
 
-    const created = await guestBook(ctx, targetFor(setup, t0900), {
-      email: 'reschedule-guest@example.com',
-    });
+    const customer = await createUserSession(ctx, 'reschedule-customer@example.com');
+    const customerApi = apiFor(ctx, customer.accessToken);
+    const created = await authBook(ctx, customer.accessToken, targetFor(setup, t0900));
     expect(created.status).toBe(201);
     const appointment = created.body.appointment;
-    const token = created.body.managementToken as string;
 
     // Move within the appointment's own old interval: self is excluded from conflicts.
-    const moved = await request(server(ctx))
-      .post(`/api/v1/appointments/guest/${appointment.bookingReference}/reschedule`)
-      .set('X-Management-Token', token)
+    const moved = await customerApi
+      .post(`/api/v1/appointments/me/${appointment.id}/reschedule`)
       .send({ startsAt: t0930 });
     expect(moved.status).toBe(200);
     expect(moved.body.appointment).toMatchObject({
@@ -862,7 +805,7 @@ describe('Appointments (e2e)', () => {
     expect(
       ctx.emails.some(
         (message) =>
-          message.to === 'reschedule-guest@example.com' &&
+          message.to === 'reschedule-customer@example.com' &&
           message.subject === `Appointment rescheduled: ${appointment.bookingReference}`,
       ),
     ).toBe(true);
@@ -878,9 +821,8 @@ describe('Appointments (e2e)', () => {
     });
     const outboxBeforeFailure = await ctx.prisma.notificationOutbox.count();
 
-    const failed = await request(server(ctx))
-      .post(`/api/v1/appointments/guest/${appointment.bookingReference}/reschedule`)
-      .set('X-Management-Token', token)
+    const failed = await customerApi
+      .post(`/api/v1/appointments/me/${appointment.id}/reschedule`)
       .send({ startsAt: t1100 });
     expect(failed.status).toBe(409);
     expect(failed.body.error.code).toBe('SLOT_UNAVAILABLE');
@@ -899,16 +841,14 @@ describe('Appointments (e2e)', () => {
     );
     expect(await ctx.prisma.notificationOutbox.count()).toBe(outboxBeforeFailure);
 
-    const outsideHours = await request(server(ctx))
-      .post(`/api/v1/appointments/guest/${appointment.bookingReference}/reschedule`)
-      .set('X-Management-Token', token)
+    const outsideHours = await customerApi
+      .post(`/api/v1/appointments/me/${appointment.id}/reschedule`)
       .send({ startsAt: localSlot(setup.date, '08:00') });
     expect(outsideHours.status).toBe(409);
     expect(outsideHours.body.error.code).toBe('SLOT_UNAVAILABLE');
 
-    const pastReschedule = await request(server(ctx))
-      .post(`/api/v1/appointments/guest/${appointment.bookingReference}/reschedule`)
-      .set('X-Management-Token', token)
+    const pastReschedule = await customerApi
+      .post(`/api/v1/appointments/me/${appointment.id}/reschedule`)
       .send({ startsAt: new Date(Date.now() - 60_000).toISOString() });
     expect(pastReschedule.status).toBe(422);
     expect(pastReschedule.body.error.code).toBe('APPOINTMENT_IN_PAST');
@@ -1467,15 +1407,14 @@ describe('Appointments (e2e)', () => {
       201,
       'book a2',
     ).body.appointment;
-    const guestBooking = expectStatus(
+    const thirdBooking = expectStatus(
       await guestBook(ctx, targetFor(setupA, t0900, { staffId: setupA.staff2!.id }), {
         email: 'list-guest@example.com',
       }),
       201,
-      'book guest',
+      'book third customer',
     );
-    const a3 = guestBooking.body.appointment;
-    const guestToken = guestBooking.body.managementToken as string;
+    const a3 = thirdBooking.body.appointment;
 
     // Customer B cannot read or change customer A's appointments.
     const bMeBefore = await apiB.get('/api/v1/appointments/me');
@@ -1522,9 +1461,8 @@ describe('Appointments (e2e)', () => {
       ...[a1.id, a3.id].sort(),
       a2.id,
     ]);
-    expect(JSON.stringify(all.body)).not.toContain(guestToken);
     expect(JSON.stringify(all.body)).not.toContain('managementToken');
-    expect(JSON.stringify(all.body)).not.toContain(sha256Hex(guestToken));
+    expect(JSON.stringify(all.body)).not.toContain('managementTokenHash');
 
     const pageOne = await setupA.api.get(`${businessPath}?page=1&limit=2`);
     expect(pageOne.status).toBe(200);
@@ -1592,93 +1530,15 @@ describe('Appointments (e2e)', () => {
     expect((await request(server(ctx)).get('/api/v1/appointments/me')).status).toBe(401);
   });
 
-  it('manages guest appointments with valid tokens and rejects invalid tokens and guest actions', async () => {
-    const setup = await setupBooking(ctx, 'guest-manage@example.com');
-    const t0900 = localSlot(setup.date, '09:00');
-    const t1000 = localSlot(setup.date, '10:00');
-    const t1100 = localSlot(setup.date, '11:00');
-
-    const first = await guestBook(ctx, targetFor(setup, t0900), {
-      email: 'guest-manage-one@example.com',
-    });
-    const second = await guestBook(ctx, targetFor(setup, t1000), {
-      email: 'guest-manage-two@example.com',
-    });
-    expect(first.status).toBe(201);
-    expect(second.status).toBe(201);
-    const firstRef = first.body.appointment.bookingReference as string;
-    const secondRef = second.body.appointment.bookingReference as string;
-    const firstId = first.body.appointment.id as string;
-    const secondId = second.body.appointment.id as string;
-    const firstToken = first.body.managementToken as string;
-    const secondToken = second.body.managementToken as string;
-
-    // Another appointment's token does not authorize this appointment.
-    const crossTokenGet = await request(server(ctx))
-      .get(`/api/v1/appointments/guest/${firstRef}`)
-      .set('X-Management-Token', secondToken);
-    expect(crossTokenGet.status).toBe(404);
-
-    const crossTokenCancel = await request(server(ctx))
-      .post(`/api/v1/appointments/guest/${firstRef}/cancel`)
-      .set('X-Management-Token', secondToken)
-      .send({});
-    expect(crossTokenCancel.status).toBe(404);
-
-    const noTokenReschedule = await request(server(ctx))
-      .post(`/api/v1/appointments/guest/${secondRef}/reschedule`)
-      .send({ startsAt: t1100 });
-    expect(noTokenReschedule.status).toBe(404);
-
-    let firstRow = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: firstId } });
-    expect(firstRow.status).toBe('CONFIRMED');
-    let secondRow = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: secondId } });
-    expect(secondRow.startsAt.toISOString()).toBe(t1000);
-
-    // Valid token cancels the first appointment.
-    const cancelled = await request(server(ctx))
-      .post(`/api/v1/appointments/guest/${firstRef}/cancel`)
-      .set('X-Management-Token', firstToken)
-      .send({ reason: 'Guest changed plans' });
-    expect(cancelled.status).toBe(200);
-    expect(cancelled.body.appointment.status).toBe('CANCELLED');
-    firstRow = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: firstId } });
-    expect(firstRow.status).toBe('CANCELLED');
-    expect(firstRow.cancellationReason).toBe('Guest changed plans');
-
-    // Valid token reschedules the second appointment and extends token expiry.
-    const oldExpiry = secondRow.managementTokenExpiresAt!.getTime();
-    const rescheduled = await request(server(ctx))
-      .post(`/api/v1/appointments/guest/${secondRef}/reschedule`)
-      .set('X-Management-Token', secondToken)
-      .send({ startsAt: t1100 });
-    expect(rescheduled.status).toBe(200);
-    expect(rescheduled.body.appointment.startsAt).toBe(t1100);
-    secondRow = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: secondId } });
-    expect(secondRow.managementTokenExpiresAt!.getTime()).toBeGreaterThan(oldExpiry);
-
-    // Expired token is rejected with the same generic 404.
-    await ctx.prisma.appointment.update({
-      where: { id: secondId },
-      data: { managementTokenExpiresAt: new Date(Date.now() - 1000) },
-    });
-    const expiredGet = await request(server(ctx))
-      .get(`/api/v1/appointments/guest/${secondRef}`)
-      .set('X-Management-Token', secondToken);
-    expect(expiredGet.status).toBe(404);
-    expect(expiredGet.body.error.code).toBe('APPOINTMENT_NOT_FOUND');
-  });
-
   it('creates outbox rows transactionally and retries after email provider failure', async () => {
     const setup = await setupBooking(ctx, 'outbox@example.com', { extraStaff: true });
     const t0900 = localSlot(setup.date, '09:00');
     const t1000 = localSlot(setup.date, '10:00');
 
+    const customer = await createUserSession(ctx, 'provider-failure@example.com');
     ctx.emailControl.fail = true;
     ctx.emailControl.failReason = 'Simulated provider outage.';
-    const booked = await guestBook(ctx, targetFor(setup, t0900), {
-      email: 'provider-failure@example.com',
-    });
+    const booked = await authBook(ctx, customer.accessToken, targetFor(setup, t0900));
     expect(booked.status).toBe(201);
     const appointmentId = booked.body.appointment.id as string;
 
@@ -1705,7 +1565,11 @@ describe('Appointments (e2e)', () => {
     });
     expect(outboxRow.lastError).toContain('Simulated provider outage.');
     expect(
-      ctx.emails.filter((message) => message.to === 'provider-failure@example.com'),
+      ctx.emails.filter(
+        (message) =>
+          message.to === 'provider-failure@example.com' &&
+          message.subject.includes(booked.body.appointment.bookingReference),
+      ),
     ).toHaveLength(0);
 
     // Provider recovers: the outbox row is retried and sent exactly once.
@@ -1753,11 +1617,9 @@ describe('Appointments (e2e)', () => {
       { email: 'reschedule-outbox-blocker@example.com' },
     );
     expect(blocker.status).toBe(201);
-    const token = booked.body.managementToken as string;
     const outboxCountBefore = await ctx.prisma.notificationOutbox.count();
-    const failedReschedule = await request(server(ctx))
-      .post(`/api/v1/appointments/guest/${booked.body.appointment.bookingReference}/reschedule`)
-      .set('X-Management-Token', token)
+    const failedReschedule = await apiFor(ctx, customer.accessToken)
+      .post(`/api/v1/appointments/me/${appointmentId}/reschedule`)
       .send({ startsAt: t1000, staffId: setup.staff2!.id });
     expect(failedReschedule.status).toBe(409);
     expect(failedReschedule.body.error.code).toBe('SLOT_UNAVAILABLE');
@@ -1821,47 +1683,41 @@ describe('Appointments (e2e)', () => {
     expect(invalidKey.status).toBe(400);
     expect(invalidKey.body.error.code).toBe('INVALID_IDEMPOTENCY_KEY');
 
-    const guestKey = 'appointment-idem-guest-0001';
-    const guestFirst = await guestBook(
-      ctx,
-      targetFor(setup, t1000),
-      { email: 'idempotency-guest@example.com' },
-      { 'Idempotency-Key': guestKey },
-    );
-    expect(guestFirst.status).toBe(201);
-    expect(guestFirst.body.managementToken).toMatch(/^[A-Za-z0-9_-]{40,}$/);
-    const guestToken = guestFirst.body.managementToken as string;
+    // A second customer's replay uses their own idempotency scope and returns no token.
+    const customerTwo = await createUserSession(ctx, 'idempotency-customer-two@example.com');
+    const secondKey = 'appointment-idem-customer2-0001';
+    const secondFirst = await authBook(ctx, customerTwo.accessToken, targetFor(setup, t1000), {
+      'Idempotency-Key': secondKey,
+    });
+    expect(secondFirst.status).toBe(201);
+    expect(secondFirst.body.managementToken).toBeUndefined();
 
-    const guestReplay = await guestBook(
-      ctx,
-      targetFor(setup, t1000),
-      { email: 'idempotency-guest@example.com' },
-      { 'Idempotency-Key': guestKey },
-    );
-    expect(guestReplay.status).toBe(201);
-    expect(guestReplay.headers['idempotency-replayed']).toBe('true');
-    expect(guestReplay.body.appointment.id).toBe(guestFirst.body.appointment.id);
-    expect(guestReplay.body.managementToken).toBeUndefined();
+    const secondReplay = await authBook(ctx, customerTwo.accessToken, targetFor(setup, t1000), {
+      'Idempotency-Key': secondKey,
+    });
+    expect(secondReplay.status).toBe(201);
+    expect(secondReplay.headers['idempotency-replayed']).toBe('true');
+    expect(secondReplay.body.appointment.id).toBe(secondFirst.body.appointment.id);
 
     await ctx.app.get(NotificationOutboxService).dispatchPending();
-    const guestRows = await ctx.prisma.appointment.findMany({
-      where: { customerEmail: 'idempotency-guest@example.com' },
+    const secondRows = await ctx.prisma.appointment.findMany({
+      where: { customerEmail: 'idempotency-customer-two@example.com' },
     });
-    expect(guestRows).toHaveLength(1);
-    const guestOutbox = await ctx.prisma.notificationOutbox.findMany({
-      where: { appointmentId: guestRows[0]!.id, eventType: 'APPOINTMENT_CONFIRMED' },
+    expect(secondRows).toHaveLength(1);
+    const secondOutbox = await ctx.prisma.notificationOutbox.findMany({
+      where: { appointmentId: secondRows[0]!.id, eventType: 'APPOINTMENT_CONFIRMED' },
     });
-    expect(guestOutbox).toHaveLength(1);
-    expect(guestOutbox[0]!.status).toBe('SENT');
+    expect(secondOutbox).toHaveLength(1);
+    expect(secondOutbox[0]!.status).toBe('SENT');
     const storedIdempotency = await ctx.prisma.bookingIdempotency.findFirstOrThrow({
-      where: { key: guestKey },
+      where: { key: secondKey },
     });
-    expect(JSON.stringify(storedIdempotency.responseBody)).not.toContain(guestToken);
+    expect(JSON.stringify(storedIdempotency.responseBody)).not.toContain('managementToken');
     expect(
       ctx.emails.filter(
         (message) =>
-          message.to === 'idempotency-guest@example.com' &&
-          message.subject.includes(guestFirst.body.appointment.bookingReference),
+          message.to === 'idempotency-customer-two@example.com' &&
+          message.subject.includes(secondFirst.body.appointment.bookingReference),
       ),
     ).toHaveLength(1);
 

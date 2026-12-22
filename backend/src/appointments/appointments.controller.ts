@@ -22,16 +22,13 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
-  ApiSecurity,
   ApiTags,
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { Public } from '../common/decorators/public.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
-import { OptionalJwtAuthGuard } from '../common/guards/optional-jwt-auth.guard.js';
 import { RateLimit, RateLimitGuard } from '../common/guards/rate-limit.guard.js';
 import {
   extractRequestMeta,
@@ -49,7 +46,6 @@ import {
   AppointmentEnvelopeDto,
   AppointmentHistoryResponseDto,
   AppointmentListResponseDto,
-  GuestAppointmentEnvelopeDto,
 } from './dto/appointment-response.dto.js';
 
 @ApiTags('Appointments')
@@ -57,16 +53,15 @@ import {
 export class AppointmentsController {
   constructor(private readonly appointments: AppointmentsService) {}
 
-  @Public()
-  @UseGuards(OptionalJwtAuthGuard, RateLimitGuard)
+  @UseGuards(RateLimitGuard)
   @RateLimit({ limit: 30, windowMs: 60_000 })
   @Post()
+  @ApiBearerAuth('access-token')
   @ApiOperation({
-    summary: 'Create an appointment as an authenticated customer or a guest.',
+    summary: 'Create an appointment for the authenticated customer.',
     description:
-      'The backend is the source of truth: it recalculates availability, locks the staff and exclusive-resource rows, ' +
+      'Sign-in is required to book. The backend is the source of truth: it recalculates availability, locks the staff and exclusive-resource rows, ' +
       'rechecks conflicts inside a transaction, and enforces database exclusion constraints. ' +
-      'Guest bookings require guestName and guestEmail and return a plaintext managementToken exactly once. ' +
       'Send Idempotency-Key to make retries safe.',
   })
   @ApiHeader({
@@ -74,20 +69,21 @@ export class AppointmentsController {
     required: false,
     description: 'Retry-safe key. Repeating the same key and body replays the original response for 24 hours without a new booking or email.',
   })
-  @ApiCreatedResponse({ type: GuestAppointmentEnvelopeDto, description: 'Authenticated bookings omit managementToken.' })
-  @ApiBadRequestResponse({ description: 'Validation failed, missing guest fields, or invalid Idempotency-Key.' })
-  @ApiUnauthorizedResponse({ description: 'A present Authorization header is invalid.' })
+  @ApiCreatedResponse({ type: AppointmentEnvelopeDto })
+  @ApiBadRequestResponse({ description: 'Validation failed or invalid Idempotency-Key.' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required. Sign in or register to book an appointment.' })
   @ApiConflictResponse({ description: 'SLOT_UNAVAILABLE: staff or exclusive resource conflict, or concurrent booking.' })
   @ApiUnprocessableEntityResponse({ description: 'Inactive branch/service/staff, timing window rule, or reused Idempotency-Key with a different body.' })
   @ApiTooManyRequestsResponse({ description: 'Rate limit exceeded.' })
   async create(
+    @CurrentUser() user: AuthenticatedUser,
     @Req() request: RequestWithContext,
     @Body() dto: CreateAppointmentDto,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<GuestAppointmentEnvelopeDto> {
+  ): Promise<AppointmentEnvelopeDto> {
     const result = await this.appointments.create(
-      request.user ?? null,
+      user,
       dto,
       idempotencyKey,
       extractRequestMeta(request),
@@ -114,84 +110,6 @@ export class AppointmentsController {
     @Param('bookingReference') bookingReference: string,
   ): Promise<AppointmentEnvelopeDto> {
     return this.appointments.getByReference(user.id, bookingReference);
-  }
-
-  @Public()
-  @UseGuards(RateLimitGuard)
-  @RateLimit({ limit: 30, windowMs: 60_000 })
-  @Get('guest/:bookingReference')
-  @ApiTags('Guest appointments')
-  @ApiSecurity('guest-management-token')
-  @ApiOperation({
-    summary: 'Retrieve a guest appointment with its management token.',
-    description: 'Requires the X-Management-Token header returned at booking creation. The booking reference alone is not enough. Failed lookups return a generic 404.',
-  })
-  @ApiHeader({ name: 'X-Management-Token', required: true, description: 'Plaintext guest management token from the creation response.' })
-  @ApiParam({ name: 'bookingReference', example: 'APT-7K3M-9QX2' })
-  @ApiOkResponse({ type: AppointmentEnvelopeDto })
-  @ApiNotFoundResponse({ description: 'Appointment not found, token invalid, or token expired.' })
-  @ApiTooManyRequestsResponse({ description: 'Rate limit exceeded.' })
-  getGuest(
-    @Param('bookingReference') bookingReference: string,
-    @Headers('x-management-token') token: string | undefined,
-  ): Promise<AppointmentEnvelopeDto> {
-    return this.appointments.getForGuest(bookingReference, token);
-  }
-
-  @Public()
-  @UseGuards(RateLimitGuard)
-  @RateLimit({ limit: 10, windowMs: 60_000 })
-  @Post('guest/:bookingReference/cancel')
-  @HttpCode(200)
-  @ApiTags('Guest appointments')
-  @ApiSecurity('guest-management-token')
-  @ApiOperation({
-    summary: 'Cancel a guest appointment with its management token.',
-    description: 'Allowed while the appointment is CONFIRMED and inside the business cancellation policy.',
-  })
-  @ApiHeader({ name: 'X-Management-Token', required: true })
-  @ApiParam({ name: 'bookingReference', example: 'APT-7K3M-9QX2' })
-  @ApiOkResponse({ type: AppointmentEnvelopeDto })
-  @ApiBadRequestResponse({ description: 'Validation failed.' })
-  @ApiNotFoundResponse({ description: 'Appointment not found, token invalid, or token expired.' })
-  @ApiConflictResponse({ description: 'INVALID_STATUS_TRANSITION.' })
-  @ApiUnprocessableEntityResponse({ description: 'CANCELLATION_NOT_ALLOWED inside the cancellation cutoff.' })
-  @ApiTooManyRequestsResponse({ description: 'Rate limit exceeded.' })
-  cancelGuest(
-    @Param('bookingReference') bookingReference: string,
-    @Headers('x-management-token') token: string | undefined,
-    @Body() dto: CancelAppointmentDto,
-    @Req() request: RequestWithContext,
-  ): Promise<AppointmentEnvelopeDto> {
-    return this.appointments.cancelForGuest(bookingReference, token, dto, extractRequestMeta(request));
-  }
-
-  @Public()
-  @UseGuards(RateLimitGuard)
-  @RateLimit({ limit: 10, windowMs: 60_000 })
-  @Post('guest/:bookingReference/reschedule')
-  @HttpCode(200)
-  @ApiTags('Guest appointments')
-  @ApiSecurity('guest-management-token')
-  @ApiOperation({
-    summary: 'Reschedule a guest appointment with its management token.',
-    description: 'Validates the new slot, rechecks conflicts and exclusive resources (excluding itself), and rolls back fully on failure.',
-  })
-  @ApiHeader({ name: 'X-Management-Token', required: true })
-  @ApiParam({ name: 'bookingReference', example: 'APT-7K3M-9QX2' })
-  @ApiOkResponse({ type: AppointmentEnvelopeDto })
-  @ApiBadRequestResponse({ description: 'Validation failed.' })
-  @ApiNotFoundResponse({ description: 'Appointment not found, token invalid, or token expired.' })
-  @ApiConflictResponse({ description: 'SLOT_UNAVAILABLE or INVALID_STATUS_TRANSITION.' })
-  @ApiUnprocessableEntityResponse({ description: 'Inactive configuration, timing rule, or RESCHEDULE_NOT_ALLOWED.' })
-  @ApiTooManyRequestsResponse({ description: 'Rate limit exceeded.' })
-  rescheduleGuest(
-    @Param('bookingReference') bookingReference: string,
-    @Headers('x-management-token') token: string | undefined,
-    @Body() dto: RescheduleAppointmentDto,
-    @Req() request: RequestWithContext,
-  ): Promise<AppointmentEnvelopeDto> {
-    return this.appointments.rescheduleForGuest(bookingReference, token, dto, extractRequestMeta(request));
   }
 
   @Get('me')

@@ -37,8 +37,6 @@ const FEATURES = [
   },
 ];
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_RE = /^[+\d][\d\s()\-]{5,30}$/;
 
 /** Backend opening hours use ISO weekdays: 1 = Monday ... 7 = Sunday. */
 function branchToday(branch) {
@@ -115,8 +113,7 @@ export default function BookingPage() {
   const [availabilityError, setAvailabilityError] = useState("");
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [staffId, setStaffId] = useState("");
-  const [form, setForm] = useState({ name: "", email: "", phone: "", notes: "" });
-  const [fieldErrors, setFieldErrors] = useState({});
+  const [form, setForm] = useState({ notes: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(null);
@@ -141,13 +138,8 @@ export default function BookingPage() {
     } catch {}
     if (draft) {
       draftRef.current = draft;
-      if (draft.form) {
-        setForm((f) => ({
-          name: draft.form.name || f.name,
-          email: draft.form.email || f.email,
-          phone: draft.form.phone || f.phone,
-          notes: draft.form.notes || f.notes,
-        }));
+      if (draft.form?.notes) {
+        setForm((f) => ({ ...f, notes: draft.form.notes }));
       }
       if (draft.date) setDate(draft.date);
       if (draft.staffId) setStaffId(draft.staffId);
@@ -160,14 +152,7 @@ export default function BookingPage() {
       .catch(() => {});
     if (getSession().accessToken) {
       fetchMe()
-        .then((me) => {
-          setUser(me);
-          setForm((f) => ({
-            ...f,
-            name: f.name || me.name || "",
-            email: f.email || me.email || "",
-          }));
-        })
+        .then((me) => setUser(me))
         .catch(() => {});
     }
   }, []);
@@ -235,7 +220,6 @@ export default function BookingPage() {
     setStaffId("");
     setAvailability({});
     setError("");
-    setFieldErrors({});
     setConfirmed(null);
   }
 
@@ -410,7 +394,6 @@ export default function BookingPage() {
   const update = (key) => (e) => {
     const value = e.target.value;
     setForm((f) => ({ ...f, [key]: value }));
-    if (fieldErrors[key]) setFieldErrors((fe) => ({ ...fe, [key]: undefined }));
   };
 
   const availableDays = useMemo(() => {
@@ -471,20 +454,12 @@ export default function BookingPage() {
       setError("Choose a day and time before confirming.");
       return;
     }
-    const errs = {};
-    if (!user) {
-      if (form.name.trim().length < 2) errs.name = "Enter your full name.";
-      if (!EMAIL_RE.test(form.email.trim())) errs.email = "Enter a valid email address.";
-      if (form.phone.trim() && !PHONE_RE.test(form.phone.trim())) errs.phone = "Enter a valid phone number.";
-    }
-    if (Object.keys(errs).length > 0) {
-      setFieldErrors(errs);
+    if (!user || !getSession().accessToken) {
+      setError("Sign in to book an appointment. Your selection is saved.");
       return;
     }
-    setFieldErrors({});
     setSaving(true);
     try {
-      const session = getSession();
       const payload = {
         businessId: selectedBusiness.id,
         branchId: selectedBranch.id,
@@ -493,16 +468,11 @@ export default function BookingPage() {
         staffId: staffId || undefined,
         customerNotes: form.notes.trim() || null,
       };
-      if (!session.accessToken) {
-        payload.guestName = form.name.trim();
-        payload.guestEmail = form.email.trim();
-        payload.guestPhone = form.phone.trim() || null;
-      }
       const booking = await api.post("/appointments", payload);
       const appointment = booking.appointment || booking;
       setConfirmed({
-        name: appointment.customer?.name || form.name || user?.name || "there",
-        email: appointment.customer?.email || form.email || user?.email || "",
+        name: appointment.customer?.name || user.name || "there",
+        email: appointment.customer?.email || user.email || "",
         businessName: selectedBusiness.name,
         branchName: selectedBranch.name,
         branchAddress: selectedBranch.address || "",
@@ -517,21 +487,17 @@ export default function BookingPage() {
         timezone: appointment.timezone || selectedBranch.timezone || "",
         notes: form.notes.trim(),
         code: appointment.bookingReference,
-        token: booking.managementToken || null,
-        isGuest: !session.accessToken,
       });
       sessionStorage.setItem("slotwise-last-booking-code", appointment.bookingReference);
-      if (booking.managementToken) {
-        try {
-          sessionStorage.setItem("slotwise-management-token-" + appointment.bookingReference, booking.managementToken);
-        } catch {}
-      }
       try {
         sessionStorage.removeItem(DRAFT_KEY);
       } catch {}
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      if (err.status === 409) {
+      if (err.status === 401) {
+        setUser(null);
+        setError("Your session ended. Sign in again to finish your booking. Your selection is saved.");
+      } else if (err.status === 409) {
         setError("That time was just taken by another booking. We refreshed the open times — please pick another time.");
         setSelectedSlot(null);
         setStaffId("");
@@ -558,13 +524,7 @@ export default function BookingPage() {
     setAvailability({});
     setSelectedSlot(null);
     setStaffId("");
-    setForm((f) => ({
-      name: user?.name || "",
-      email: user?.email || "",
-      phone: "",
-      notes: "",
-    }));
-    setFieldErrors({});
+    setForm({ notes: "" });
     setError("");
     try {
       sessionStorage.removeItem(DRAFT_KEY);
@@ -592,7 +552,6 @@ export default function BookingPage() {
     setSelectedSlot(null);
     setStaffId("");
     setError("");
-    setFieldErrors({});
   }
 
   function chooseCategory(c) {
@@ -617,7 +576,6 @@ export default function BookingPage() {
   ];
   const activeStep = !selectedBranch ? 0 : !serviceId ? 1 : !selectedSlot ? 2 : 3;
   const hasFilters = Boolean(selectedCategory || search.trim());
-  const tokenSaved = confirmed?.token;
 
   if (confirmed) {
     return (
@@ -657,39 +615,18 @@ export default function BookingPage() {
             </div>
           </div>
 
-          {tokenSaved ? (
-            <div className="ticket-confirm-link">
-              <label htmlFor="booking-token">Your management token</label>
-              <div className="actions">
-                <input id="booking-token" readOnly value={confirmed.token} onFocus={(e) => e.target.select()} />
-                <button className="btn ghost small" type="button" onClick={() => copyValue(confirmed.token, "token")}>
-                  {copied === "token" ? "Copied ✓" : "Copy token"}
-                </button>
-              </div>
-              <p className="muted" style={{ fontSize: 12 }}>
-                Keep the booking code and this token to <strong>cancel or reschedule</strong> without signing in.
-                We saved them in this browser, so <a href="/manage">Manage booking</a> can open this appointment for you.
-              </p>
-            </div>
-          ) : (
-            <p className="muted" style={{ fontSize: 13 }}>
-              This booking is linked to your account. You can cancel or reschedule it from{" "}
-              <a href="/account">My account</a>.
-            </p>
-          )}
+          <p className="muted" style={{ fontSize: 13 }}>
+            This booking is linked to your account. You can cancel or reschedule it from{" "}
+            <a href="/account">My account</a>.
+          </p>
 
           <div className="actions">
             <button className="btn" onClick={reset} type="button">
               Book another
             </button>
-            <a className="btn ghost" href={confirmed.isGuest ? "/manage" : "/account"}>
-              {confirmed.isGuest ? "Manage booking" : "View my appointments"}
+            <a className="btn ghost" href="/account">
+              View my appointments
             </a>
-            {confirmed.isGuest && (
-              <a className="btn ghost" href="/account">
-                Sign in to save bookings
-              </a>
-            )}
           </div>
         </section>
       </main>
@@ -979,12 +916,12 @@ export default function BookingPage() {
 
             {selectedSlot && (
               <div className="booking-two-col">
-                <form className="panel" onSubmit={submit} noValidate>
-                  <div className="panel-head">
-                    <span className="step">Step 4</span>
-                    <h2>Your details</h2>
-                  </div>
-                  {user ? (
+                {user ? (
+                  <form className="panel" onSubmit={submit} noValidate>
+                    <div className="panel-head">
+                      <span className="step">Step 4</span>
+                      <h2>Your details</h2>
+                    </div>
                     <div className="signed-in-box">
                       <div>
                         <strong>Booking as {user.name || user.email}</strong>
@@ -993,67 +930,37 @@ export default function BookingPage() {
                         </p>
                       </div>
                     </div>
-                  ) : (
-                    <>
-                      <div className="fields">
-                        <div className="field">
-                          <label htmlFor="name">Full name</label>
-                          <input
-                            id="name"
-                            required
-                            value={form.name}
-                            onChange={update("name")}
-                            autoComplete="name"
-                            aria-invalid={Boolean(fieldErrors.name)}
-                            aria-describedby={fieldErrors.name ? "name-error" : undefined}
-                          />
-                          {fieldErrors.name && <span id="name-error" className="field-error">{fieldErrors.name}</span>}
-                        </div>
-                        <div className="field">
-                          <label htmlFor="email">Email</label>
-                          <input
-                            id="email"
-                            type="email"
-                            required
-                            value={form.email}
-                            onChange={update("email")}
-                            autoComplete="email"
-                            aria-invalid={Boolean(fieldErrors.email)}
-                            aria-describedby={fieldErrors.email ? "email-error" : undefined}
-                          />
-                          {fieldErrors.email && <span id="email-error" className="field-error">{fieldErrors.email}</span>}
-                        </div>
-                        <div className="field">
-                          <label htmlFor="phone">Phone (optional)</label>
-                          <input
-                            id="phone"
-                            type="tel"
-                            value={form.phone}
-                            onChange={update("phone")}
-                            autoComplete="tel"
-                            aria-invalid={Boolean(fieldErrors.phone)}
-                            aria-describedby={fieldErrors.phone ? "phone-error" : undefined}
-                          />
-                          {fieldErrors.phone && <span id="phone-error" className="field-error">{fieldErrors.phone}</span>}
-                        </div>
-                      </div>
-                      <p className="muted" style={{ fontSize: 12, margin: 0 }}>
-                        Already have an account? <a href="/account">Sign in</a> to keep all your bookings together.
-                      </p>
-                    </>
-                  )}
-                  <div className="field">
-                    <label htmlFor="notes">Notes for the business (optional)</label>
-                    <textarea id="notes" value={form.notes} onChange={update("notes")} placeholder="Anything the team should know before your visit?" />
-                  </div>
-                  {error && <p className="error" role="alert">{error}</p>}
-                  <div className="actions">
-                    <button className="btn" type="submit" disabled={saving}>
-                      {saving ? "Booking..." : "Confirm appointment"}
-                    </button>
-                    <span className="muted" style={{ fontSize: 12 }}>You can cancel or reschedule later.</span>
-                  </div>
-                </form>
+                    <div className="field">
+                      <label htmlFor="notes">Notes for the business (optional)</label>
+                      <textarea id="notes" value={form.notes} onChange={update("notes")} placeholder="Anything the team should know before your visit?" />
+                    </div>
+                    {error && <p className="error" role="alert">{error}</p>}
+                    <div className="actions">
+                      <button className="btn" type="submit" disabled={saving}>
+                        {saving ? "Booking..." : "Confirm appointment"}
+                      </button>
+                      <span className="muted" style={{ fontSize: 12 }}>You can cancel or reschedule later.</span>
+                    </div>
+                  </form>
+                ) : (
+                  <section className="panel signin-gate">
+                    <div className="panel-head">
+                      <span className="step">Step 4</span>
+                      <h2>Sign in to book</h2>
+                    </div>
+                    <p className="lede">
+                      You need an account to book an appointment. Sign in or create one to continue.
+                      Your chosen branch, service, day and time stay saved while you sign in.
+                    </p>
+                    <div className="actions">
+                      <a className="btn" href="/account?next=/">Sign in</a>
+                      <a className="btn ghost" href="/register?next=/">Create account</a>
+                    </div>
+                    <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+                      After you sign in, you come back here to finish your booking.
+                    </p>
+                  </section>
+                )}
 
                 <aside className="panel summary-card">
                   <div className="panel-head">
@@ -1094,7 +1001,9 @@ export default function BookingPage() {
                     <strong>{service ? formatPrice(service.priceAmount) : "—"}</strong>
                   </div>
                   <p className="muted" style={{ fontSize: 12 }}>
-                    Your selection is saved while you browse. Times are shown in the branch time zone
+                    {user
+                      ? "Your selection is saved while you browse."
+                      : "Sign in to finish this booking. Your selection is saved."} Times are shown in the branch time zone
                     {selectedBranch.timezone ? ` (${selectedBranch.timezone.replace("_", " ")})` : ""}.
                   </p>
                 </aside>
@@ -1148,6 +1057,9 @@ export default function BookingPage() {
         <div>
           <h2 style={{ fontSize: 26 }}>Browse companies</h2>
           <p className="lede">Choose a category or search by company, service or area, then pick a company to see live appointment times.</p>
+          <p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
+            Browse without an account. Sign in or create an account when you are ready to book.
+          </p>
         </div>
 
         <div className="chip-row" role="group" aria-label="Categories">

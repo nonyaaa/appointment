@@ -35,7 +35,6 @@ export default function RootLayout({ children }) {
             </Link>
             <nav className="nav" aria-label="Main navigation">
               <BackButton />
-              <Link href="/manage">Manage booking</Link>
               <Link href="/account">My account</Link>
               <Link href="/admin">Staff</Link>
               <Link href="/dashboard">Dashboard</Link>

@@ -181,9 +181,7 @@ export default function QueuePage() {
   const current = serving.find((t) => t.status === "SERVING") || serving[0];
   const businessName = ctx?.business?.name || lastCreated?.ticket?.business?.name || "your business";
   const customerUrl =
-    lastCreated && origin
-      ? `${origin}/queue/T-${lastCreated.ticket.ticketNumber}?token=${encodeURIComponent(lastCreated.managementToken)}`
-      : "";
+    lastCreated && origin ? `${origin}/queue/T-${lastCreated.ticket.ticketNumber}` : "";
 
   async function copyCustomerLink() {
     if (!customerUrl) return;
@@ -272,7 +270,7 @@ export default function QueuePage() {
             </div>
           </div>
           <div className="ticket-confirm-link">
-            <label htmlFor="customer-link">Customer tracking link (private token included)</label>
+            <label htmlFor="customer-link">Customer tracking link (sign-in required)</label>
             <div className="actions">
               <input id="customer-link" readOnly value={customerUrl || "Preparing link..."} onFocus={(e) => e.target.select()} />
               <button className="btn ghost small" type="button" onClick={copyCustomerLink} disabled={!customerUrl}>
@@ -285,13 +283,9 @@ export default function QueuePage() {
               )}
             </div>
             <p className="muted" style={{ fontSize: 12 }}>
-              Share this private link with the customer. It expires {new Date(lastCreated.managementTokenExpiresAt).toLocaleString()}.
-              The customer sees only this ticket — never other customers&apos; details.
+              The customer signs in with the email on this ticket to see their position, status and estimated wait
+              in My account or at this link. They never see other customers&apos; details.
             </p>
-            <details className="token-details">
-              <summary>Show management token</summary>
-              <code style={{ wordBreak: "break-all", fontSize: 12 }}>{lastCreated.managementToken}</code>
-            </details>
           </div>
           <div className="actions">
             <button className="btn ghost small" type="button" onClick={() => setLastCreated(null)}>Dismiss</button>

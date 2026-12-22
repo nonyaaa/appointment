@@ -39,6 +39,15 @@ function todayInTz(timeZone) {
   }
 }
 
+/** Local path to return to after sign-in. Only same-site paths are allowed. */
+function nextTarget() {
+  try {
+    const n = new URLSearchParams(window.location.search).get("next");
+    if (n && n.startsWith("/") && !n.startsWith("//")) return n;
+  } catch {}
+  return null;
+}
+
 export default function AccountPage() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -84,6 +93,11 @@ export default function AccountPage() {
         const me = await fetchMe();
         setUser(me);
         setProfileName(me.name || "");
+        const next = nextTarget();
+        if (next) {
+          window.location.replace(next);
+          return;
+        }
       } catch {
         setUser(null);
       } finally {
@@ -158,6 +172,11 @@ export default function AccountPage() {
     setAuthSubmitting(true);
     try {
       await loginUser(email.trim(), password);
+      const next = nextTarget();
+      if (next) {
+        window.location.replace(next);
+        return;
+      }
       const me = await fetchMe();
       setUser(me);
       setProfileName(me.name || "");
@@ -395,7 +414,8 @@ export default function AccountPage() {
               </div>
             </form>
             <p className="muted" style={{ marginTop: 12, fontSize: 13 }}>
-              Booked as a guest? Use <a href="/manage">Manage booking</a> with your booking code and management token.
+              You need an account to book appointments, manage bookings and follow queue tickets.
+              Browsing companies is open to everyone.
             </p>
           </div>
         </div>
@@ -545,7 +565,7 @@ export default function AccountPage() {
                 appear here. This page refreshes by itself.
               </p>
               <p className="muted" style={{ fontSize: 12 }}>
-                Have a private tracking link? Open that link to follow your ticket.
+                Sign in with the email you gave the business. Your tickets then appear here.
               </p>
             </div>
           )}
@@ -584,6 +604,9 @@ export default function AccountPage() {
                           Created {new Date(q.createdAt).toLocaleString()}
                         </span>
                       </div>
+                    </div>
+                    <div className="actions" style={{ marginTop: 8 }}>
+                      <a className="btn ghost small" href={`/queue/T-${q.ticketNumber}`}>Open tracker</a>
                     </div>
                   </article>
                 );

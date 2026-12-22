@@ -1,6 +1,7 @@
 import { closeTestApp, createTestApp, resetDatabase, type TestApp } from './helpers/test-app.js';
 import { NotificationOutboxService } from '../src/notifications/notification-outbox.service.js';
-import { guestBook, localSlot, setupBooking, targetFor } from './helpers/booking.js';
+import { createUserSession } from './helpers/http.js';
+import { authBook, guestBook, localSlot, setupBooking, targetFor } from './helpers/booking.js';
 
 describe('Appointment booking concurrency (e2e, PostgreSQL)', () => {
   let ctx: TestApp;
@@ -139,11 +140,12 @@ describe('Appointment booking concurrency (e2e, PostgreSQL)', () => {
     const setup = await setupBooking(ctx, 'race-idempotency@example.com');
     const startsAt = localSlot(setup.date, '09:00');
     const target = targetFor(setup, startsAt);
-    const headers = { 'Idempotency-Key': 'race-guest-idem-0001' };
+    const customer = await createUserSession(ctx, 'idem-racer@example.com');
+    const headers = { 'Idempotency-Key': 'race-idem-0001' };
 
     const [first, second] = await Promise.all([
-      guestBook(ctx, target, { email: 'idem-racer@example.com' }, headers),
-      guestBook(ctx, target, { email: 'idem-racer@example.com' }, headers),
+      authBook(ctx, customer.accessToken, target, headers),
+      authBook(ctx, customer.accessToken, target, headers),
     ]);
 
     expect([first.status, second.status]).toEqual([201, 201]);
@@ -151,9 +153,9 @@ describe('Appointment booking concurrency (e2e, PostgreSQL)', () => {
     const replayedFlags = [first.headers['idempotency-replayed'], second.headers['idempotency-replayed']];
     expect(replayedFlags.filter((flag) => flag === 'true')).toHaveLength(1);
     expect(replayedFlags.filter((flag) => flag === undefined)).toHaveLength(1);
-    // The plaintext token exists only in the initial creation response.
-    const tokens = [first.body.managementToken, second.body.managementToken].filter(Boolean);
-    expect(tokens).toHaveLength(1);
+    // Authenticated bookings never return a guest management token.
+    expect(first.body.managementToken).toBeUndefined();
+    expect(second.body.managementToken).toBeUndefined();
 
     await ctx.app.get(NotificationOutboxService).dispatchPending();
 

@@ -1,7 +1,7 @@
 import request from 'supertest';
 import type { TestApp } from './test-app.js';
 import { apiFor, createTenant, expectStatus, type Tenant } from './config.js';
-import { server } from './http.js';
+import { createUserSession, server } from './http.js';
 import {
   addLocalDays,
   formatZonedDate,
@@ -198,18 +198,19 @@ function applyHeaders(req: request.Test, headers: Record<string, string>): reque
   return req;
 }
 
-export function guestBook(
+/**
+ * Books as a signed-in customer. Customer accounts are required to book, so
+ * this helper creates (or logs into) an account for the given email first.
+ * The name and phone options are kept only for call-site compatibility.
+ */
+export async function guestBook(
   ctx: TestApp,
   target: BookingTarget,
   guest: { name?: string; email?: string; phone?: string } = {},
   headers: Record<string, string> = {},
-): request.Test {
-  return applyHeaders(request(server(ctx)).post('/api/v1/appointments'), headers).send({
-    ...target,
-    guestName: guest.name ?? 'Guest Customer',
-    guestEmail: guest.email ?? 'guest@example.com',
-    ...(guest.phone ? { guestPhone: guest.phone } : {}),
-  });
+): Promise<request.Response> {
+  const session = await createUserSession(ctx, guest.email ?? 'guest@example.com');
+  return authBook(ctx, session.accessToken, target, headers);
 }
 
 export function authBook(

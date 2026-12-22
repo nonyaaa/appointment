@@ -1,20 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
-  IsEmail,
   IsEnum,
   IsIn,
   IsInt,
   IsOptional,
   IsString,
   IsUUID,
-  Length,
   Matches,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
-import { normalizeEmail, normalizeOptionalString, trimString } from '../../common/dto/transforms.js';
+import { normalizeOptionalString } from '../../common/dto/transforms.js';
 import { ISO_INSTANT_PATTERN } from '../../common/time/intervals.js';
 import { AppointmentStatus } from '../../generated/prisma/enums.js';
 
@@ -55,27 +53,6 @@ export class CreateAppointmentDto {
   @IsString()
   @MaxLength(2000)
   customerNotes?: string | null;
-
-  @ApiPropertyOptional({ maxLength: 120, description: 'Guest name. Required for guest bookings (no Authorization header).' })
-  @IsOptional()
-  @Transform(trimString)
-  @IsString()
-  @Length(1, 120)
-  guestName?: string;
-
-  @ApiPropertyOptional({ maxLength: 320, description: 'Guest email. Required for guest bookings.' })
-  @IsOptional()
-  @Transform(normalizeEmail)
-  @IsEmail()
-  @MaxLength(320)
-  guestEmail?: string;
-
-  @ApiPropertyOptional({ maxLength: 32, description: 'Optional guest phone number.', nullable: true })
-  @IsOptional()
-  @Transform(normalizeOptionalString)
-  @IsString()
-  @MaxLength(32)
-  guestPhone?: string | null;
 }
 
 export class RescheduleAppointmentDto {

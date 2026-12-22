@@ -38,10 +38,6 @@ describe('Queue management (e2e)', () => {
   function authGet(token: string, path: string) {
     return request(server(ctx)).get(path).set('Authorization', `Bearer ${token}`);
   }
-  function guestGet(reference: string | number, token?: string) {
-    const req = request(server(ctx)).get(`/api/v1/queue-tickets/guest/${reference}`);
-    return token === undefined ? req : req.set('X-Management-Token', token);
-  }
   async function addMember(businessId: string, email: string, role: 'OWNER' | 'MANAGER' | 'RECEPTIONIST' | 'EMPLOYEE') {
     const session: LoggedInSession = await createUserSession(ctx, email);
     await ctx.prisma.businessMember.create({ data: { businessId, userId: session.userId, role } });
@@ -61,7 +57,7 @@ describe('Queue management (e2e)', () => {
     return service;
   }
 
-  it('creates a ticket and the guest confirmation shows all required fields', async () => {
+  it('creates a ticket with the ticket fields and an initial estimate', async () => {
     const { session, business, branch, service } = await setupTenant('q1@example.com');
     const created = await createTicket(session.accessToken, business.id, {
       branchId: branch.id,
@@ -73,40 +69,14 @@ describe('Queue management (e2e)', () => {
     expect(created.ticket.status).toBe('WAITING');
     expect(created.ticket.business?.name).toBe(business.name);
     expect(created.ticket.service?.name).toBe('Consult');
+    expect(created.ticket.branch?.name).toBe('Main');
+    expect(created.ticket.customerName).toBe('Walker');
     expect(created.position).toBe(1);
     expect(created.estimatedWaitMinutes).toBe(0);
     expect(created.estimateNote.toLowerCase()).toContain('estimate only');
-    expect(created.managementToken).toBeTruthy();
-
-    const guest = await guestGet(`T-${created.ticket.ticketNumber}`, created.managementToken);
-    expect(guest.status).toBe(200);
-    expect(guest.body.ticket.ticketNumber).toBe(1);
-    expect(guest.body.ticket.business.name).toBe(business.name);
-    expect(guest.body.ticket.service.name).toBe('Consult');
-    expect(guest.body.ticket.branch.name).toBe('Main');
-    expect(guest.body.ticket.status).toBe('WAITING');
-    expect(guest.body.ticket.customerName).toBe('Walker');
-    expect(guest.body.position).toBe(1);
-    expect(guest.body.estimatedWaitMinutes).toBe(0);
-    expect(guest.body.estimateNote.toLowerCase()).toContain('estimate only');
-    // Guest response must not expose the staff waiting list or other customers.
-    expect(guest.body.waiting).toBeUndefined();
-    expect(guest.body.tickets).toBeUndefined();
-    expect(JSON.stringify(guest.body)).not.toContain('other-customer');
-  });
-
-  it('does not expose other customers through the guest endpoint', async () => {
-    const { session, business, branch } = await setupTenant('q1b@example.com');
-    const first = await createTicket(session.accessToken, business.id, { branchId: branch.id, customerName: 'First Person', customerPhone: '+251911111111' });
-    const second = await createTicket(session.accessToken, business.id, { branchId: branch.id, customerName: 'Second Person', customerPhone: '+251922222222' });
-    const guest = await guestGet(`T-${second.ticket.ticketNumber}`, second.managementToken);
-    expect(guest.status).toBe(200);
-    expect(guest.body.ticket.customerName).toBe('Second Person');
-    expect(JSON.stringify(guest.body)).not.toContain('First Person');
-    expect(JSON.stringify(guest.body)).not.toContain('+251911111111');
-    // Token of ticket 2 cannot open ticket 1 by reference.
-    const cross = await guestGet(`T-${first.ticket.ticketNumber}`, second.managementToken);
-    expect(cross.status).toBe(404);
+    // The creation response never exposes the staff waiting list.
+    expect(created.waiting).toBeUndefined();
+    expect(created.tickets).toBeUndefined();
   });
 
   it('keeps ticket numbers unique and monotonic per branch (including across days)', async () => {
@@ -165,9 +135,20 @@ describe('Queue management (e2e)', () => {
     const short = await addService(business.id, branch.id, token, 'Short service', 15);
 
     // setupTenant's service lasts 30 minutes.
-    const a = await createTicket(token, business.id, { branchId: branch.id, serviceId: service.id, customerName: 'A' });
+    const customer = await createUserSession(ctx, 'queue-estimate@example.com');
+    const a = await createTicket(token, business.id, {
+      branchId: branch.id,
+      serviceId: service.id,
+      customerName: 'A',
+      customerEmail: 'queue-estimate@example.com',
+    });
     const b = await createTicket(token, business.id, { branchId: branch.id, serviceId: long.id, customerName: 'B' });
-    const c = await createTicket(token, business.id, { branchId: branch.id, serviceId: short.id, customerName: 'C' });
+    const c = await createTicket(token, business.id, {
+      branchId: branch.id,
+      serviceId: short.id,
+      customerName: 'C',
+      customerEmail: 'queue-estimate@example.com',
+    });
     expect(a.position).toBe(1);
     expect(a.estimatedWaitMinutes).toBe(0);
     expect(b.position).toBe(2);
@@ -184,18 +165,21 @@ describe('Queue management (e2e)', () => {
     expect(ov.body.waiting.map((t: any) => t.estimatedWaitMinutes)).toEqual([0, 30, 75]);
     expect(ov.body.averageServiceMinutes).toBe(30);
 
-    // Guest view uses the same explainable estimate.
-    const guest = await guestGet(`T-${c.ticket.ticketNumber}`, c.managementToken);
-    expect(guest.body.position).toBe(3);
-    expect(guest.body.estimatedWaitMinutes).toBe(75);
-    expect(guest.body.estimateBasis).toEqual({ customersAhead: 2, averageServiceMinutes: 30 });
+    // The signed-in customer sees the same explainable estimate in their account.
+    const mine = await authGet(customer.accessToken, '/api/v1/queue-tickets/mine');
+    expect(mine.status).toBe(200);
+    const mineC = mine.body.tickets.find((t: any) => t.ticketNumber === c.ticket.ticketNumber);
+    expect(mineC.position).toBe(3);
+    expect(mineC.estimatedWaitMinutes).toBe(75);
+    expect(mineC.estimateBasis).toEqual({ customersAhead: 2, averageServiceMinutes: 30 });
 
     // Once called, the customer's position is "now serving" and wait is 0.
     await authPost(token, `/api/v1/businesses/${business.id}/queue/call-next?branchId=${branch.id}`);
-    const calledGuest = await guestGet(a.ticket.id, a.managementToken);
-    expect(calledGuest.body.ticket.status).toBe('CALLED');
-    expect(calledGuest.body.position).toBe(0);
-    expect(calledGuest.body.estimatedWaitMinutes).toBe(0);
+    const mineAfter = await authGet(customer.accessToken, '/api/v1/queue-tickets/mine');
+    const mineA = mineAfter.body.tickets.find((t: any) => t.ticketNumber === a.ticket.ticketNumber);
+    expect(mineA.status).toBe('CALLED');
+    expect(mineA.position).toBe(0);
+    expect(mineA.estimatedWaitMinutes).toBe(0);
   });
 
   it('rejects invalid lifecycle transitions', async () => {
@@ -238,22 +222,30 @@ describe('Queue management (e2e)', () => {
     expect(history.body.history[1].toStatus).toBe('SKIPPED');
   });
 
-  it('protects guest tickets with tokens, reference checks, and expiry', async () => {
+  it('does not allow anonymous queue ticket tracking', async () => {
     const { session, business, branch } = await setupTenant('q3b@example.com');
-    const t = (await createTicket(session.accessToken, business.id, { branchId: branch.id, customerName: 'Guest' })).ticket;
-    const token = (await ctx.prisma.queueTicket.findUniqueOrThrow({ where: { id: t.id } })).managementTokenHash;
-    // Missing token.
-    const noToken = await guestGet(`T-${t.ticketNumber}`);
-    expect(noToken.status).toBe(401);
-    // Wrong token.
-    expect((await guestGet(`T-${t.ticketNumber}`, 'not-a-real-token')).status).toBe(404);
-    // Wrong reference with a valid token.
-    expect((await guestGet('T-999', 'whatever')).status).toBe(404);
-    // The database stores only a hash of the token.
-    expect(token).toMatch(/^[0-9a-f]{64}$/);
-    // Expired token.
-    await ctx.prisma.queueTicket.update({ where: { id: t.id }, data: { managementTokenExpiresAt: new Date(Date.now() - 1000) } });
-    expect((await guestGet(`T-${t.ticketNumber}`, 'any-token')).status).toBe(404);
+    const created = await createTicket(session.accessToken, business.id, {
+      branchId: branch.id,
+      customerName: 'Signed-in only',
+      customerEmail: 'queue-tracker@example.com',
+    });
+    const reference = `T-${created.ticket.ticketNumber}`;
+
+    // The old guest tracking route is gone.
+    const guestRoute = await request(server(ctx)).get(`/api/v1/queue-tickets/guest/${reference}`);
+    expect(guestRoute.status).toBe(404);
+
+    // A signed-in customer with a different email cannot see the ticket.
+    const other = await createUserSession(ctx, 'other-tracker@example.com');
+    const otherMine = await authGet(other.accessToken, '/api/v1/queue-tickets/mine');
+    expect(otherMine.status).toBe(200);
+    expect(otherMine.body.tickets).toHaveLength(0);
+
+    // The customer with the matching email sees it after signing in.
+    const owner = await createUserSession(ctx, 'queue-tracker@example.com');
+    const ownerMine = await authGet(owner.accessToken, '/api/v1/queue-tickets/mine');
+    expect(ownerMine.status).toBe(200);
+    expect(ownerMine.body.tickets.map((t: any) => t.ticketNumber)).toEqual([created.ticket.ticketNumber]);
   });
 
   it('scopes tickets and overview to the business and branch', async () => {

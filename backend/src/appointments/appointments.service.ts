@@ -46,7 +46,6 @@ import type {
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 const TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 20_000 } as const;
-const GUEST_TOKEN_MAX_LENGTH = 512;
 
 interface BookingActor {
   isGuest: boolean;
@@ -112,17 +111,15 @@ export class AppointmentsService {
   // ---------------------------------------------------------------------------
 
   async create(
-    user: AuthenticatedUser | null,
+    user: AuthenticatedUser,
     dto: CreateAppointmentDto,
     rawIdempotencyKey: string | undefined,
     meta: RequestMeta,
   ): Promise<CreateAppointmentResult> {
     const key = this.normalizeIdempotencyKey(rawIdempotencyKey);
     const startsAt = this.parseInstant(dto.startsAt, 'startsAt');
-    const actor = this.resolveBookingActor(user, dto);
-    const scope = actor.isGuest
-      ? `guest:${dto.businessId}:${sha256Hex((actor.guestEmail ?? '').toLowerCase())}`
-      : `user:${actor.userId}`;
+    const actor = this.resolveBookingActor(user);
+    const scope = `user:${actor.userId}`;
     const requestHash = sha256Hex(
       JSON.stringify({
         businessId: dto.businessId,
@@ -131,11 +128,8 @@ export class AppointmentsService {
         staffId: dto.staffId ?? null,
         startsAt: startsAt.toISOString(),
         customerNotes: dto.customerNotes ?? null,
-        actorType: actor.isGuest ? 'GUEST' : 'CUSTOMER',
+        actorType: 'CUSTOMER',
         userId: actor.userId,
-        guestName: actor.isGuest ? dto.guestName ?? null : null,
-        guestEmail: actor.isGuest ? dto.guestEmail ?? null : null,
-        guestPhone: actor.isGuest ? dto.guestPhone ?? null : null,
       }),
     );
 
@@ -542,30 +536,6 @@ export class AppointmentsService {
     return { appointment: toAppointmentResponse(updated) };
   }
 
-  async rescheduleForGuest(
-    bookingReference: string,
-    rawToken: string | undefined,
-    dto: RescheduleAppointmentDto,
-    meta: RequestMeta,
-  ): Promise<AppointmentEnvelopeDto> {
-    const startsAt = this.parseInstant(dto.startsAt, 'startsAt');
-    const token = this.requireGuestToken(rawToken);
-    const actor: LifecycleActor = {
-      actorType: 'GUEST',
-      actorUserId: null,
-      actorStaffId: null,
-      isBusinessMember: false,
-    };
-    const updated = await this.withBookingErrors(() =>
-      this.prisma.$transaction(async (tx) => {
-        const appointment = await this.findGuestAppointment(tx, bookingReference, token);
-        return this.rescheduleInTransaction(tx, appointment, actor, dto, startsAt, meta);
-      }, TRANSACTION_OPTIONS),
-    );
-    await this.dispatchNotificationsSafely(updated.businessId);
-    return { appointment: toAppointmentResponse(updated) };
-  }
-
   async rescheduleForBusiness(
     businessId: string,
     userId: string,
@@ -930,29 +900,6 @@ export class AppointmentsService {
         if (!appointment) {
           throw appointmentNotFound();
         }
-        return this.cancelInTransaction(tx, appointment, actor, dto.reason ?? null, meta);
-      }, TRANSACTION_OPTIONS),
-    );
-    await this.dispatchNotificationsSafely(updated.businessId);
-    return { appointment: toAppointmentResponse(updated) };
-  }
-
-  async cancelForGuest(
-    bookingReference: string,
-    rawToken: string | undefined,
-    dto: CancelAppointmentDto,
-    meta: RequestMeta,
-  ): Promise<AppointmentEnvelopeDto> {
-    const token = this.requireGuestToken(rawToken);
-    const actor: LifecycleActor = {
-      actorType: 'GUEST',
-      actorUserId: null,
-      actorStaffId: null,
-      isBusinessMember: false,
-    };
-    const updated = await this.withBookingErrors(() =>
-      this.prisma.$transaction(async (tx) => {
-        const appointment = await this.findGuestAppointment(tx, bookingReference, token);
         return this.cancelInTransaction(tx, appointment, actor, dto.reason ?? null, meta);
       }, TRANSACTION_OPTIONS),
     );
@@ -1424,48 +1371,17 @@ export class AppointmentsService {
     };
   }
 
-  async getForGuest(
-    bookingReference: string,
-    rawToken: string | undefined,
-  ): Promise<AppointmentEnvelopeDto> {
-    const token = this.requireGuestToken(rawToken);
-    const appointment = await this.findGuestAppointment(this.prisma, bookingReference, token);
-    return { appointment: toAppointmentResponse(appointment) };
-  }
-
   // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
 
-  private resolveBookingActor(user: AuthenticatedUser | null, dto: CreateAppointmentDto): BookingActor {
-    if (user) {
-      if (dto.guestName !== undefined || dto.guestEmail !== undefined || dto.guestPhone !== undefined) {
-        throw validationError('guestName', 'Guest fields are not allowed for an authenticated booking.');
-      }
-      return {
-        isGuest: false,
-        userId: user.id,
-        guestName: null,
-        guestEmail: null,
-        guestPhone: null,
-      };
-    }
-    const missing: Array<{ field: string; messages: string[] }> = [];
-    if (!dto.guestName) {
-      missing.push({ field: 'guestName', messages: ['guestName is required for guest bookings.'] });
-    }
-    if (!dto.guestEmail) {
-      missing.push({ field: 'guestEmail', messages: ['guestEmail is required for guest bookings.'] });
-    }
-    if (missing.length > 0) {
-      throw new ApiError(400, 'VALIDATION_ERROR', 'Request validation failed.', missing);
-    }
+  private resolveBookingActor(user: AuthenticatedUser): BookingActor {
     return {
-      isGuest: true,
-      userId: null,
-      guestName: dto.guestName ?? null,
-      guestEmail: dto.guestEmail ?? null,
-      guestPhone: dto.guestPhone ?? null,
+      isGuest: false,
+      userId: user.id,
+      guestName: null,
+      guestEmail: null,
+      guestPhone: null,
     };
   }
 
@@ -1540,40 +1456,6 @@ export class AppointmentsService {
       );
     }
     return eligible;
-  }
-
-  private requireGuestToken(rawToken: string | undefined): string {
-    if (typeof rawToken !== 'string') {
-      throw appointmentNotFound();
-    }
-    const token = rawToken.trim();
-    if (token.length === 0 || token.length > GUEST_TOKEN_MAX_LENGTH) {
-      throw appointmentNotFound();
-    }
-    return token;
-  }
-
-  private async findGuestAppointment(
-    client: PrismaService | Prisma.TransactionClient,
-    bookingReference: string,
-    rawToken: string,
-  ): Promise<AppointmentWithRelations> {
-    if (!bookingReference || bookingReference.length > 32) {
-      throw appointmentNotFound();
-    }
-    const appointment = await client.appointment.findFirst({
-      where: {
-        bookingReference,
-        isGuest: true,
-        managementTokenHash: sha256Hex(rawToken),
-        managementTokenExpiresAt: { gt: new Date() },
-      },
-      include: appointmentInclude,
-    });
-    if (!appointment) {
-      throw appointmentNotFound();
-    }
-    return appointment;
   }
 
   private pagination(query: { page?: number; limit?: number }): {

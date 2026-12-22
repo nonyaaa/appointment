@@ -13,10 +13,6 @@ export function setupSwagger(app: INestApplication, config: AppConfig): void {
     .setVersion('1.0')
     .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }, 'access-token')
     .addCookieAuth(config.refreshToken.cookieName, { type: 'apiKey', in: 'cookie' }, 'refreshCookie')
-    .addApiKey(
-      { type: 'apiKey', name: 'X-Management-Token', in: 'header', description: 'Guest appointment management token from the creation response.' },
-      'guest-management-token',
-    )
     .addTag('Health')
     .addTag('Auth')
     .addTag('Users')
@@ -29,7 +25,6 @@ export function setupSwagger(app: INestApplication, config: AppConfig): void {
     .addTag('Resources')
     .addTag('Availability')
     .addTag('Appointments')
-    .addTag('Guest appointments')
     .build();
 
   const document = SwaggerModule.createDocument(app, builder);

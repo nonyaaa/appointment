@@ -286,29 +286,6 @@ export class QueuesService {
     );
   }
 
-  async getForGuest(reference: string, rawToken: string | undefined) {
-    const token = this.requireToken(rawToken);
-    const hash = sha256Hex(token);
-    const t = await this.prisma.queueTicket.findFirst({ where: { managementTokenHash: hash }, include: queueInclude });
-    if (!t || (t.managementTokenExpiresAt && t.managementTokenExpiresAt < new Date())) {
-      throw new ApiError(404, 'QUEUE_TICKET_NOT_FOUND', 'Queue ticket not found.');
-    }
-    if (!this.referenceMatches(reference, t.id, t.ticketNumber)) {
-      throw new ApiError(404, 'QUEUE_TICKET_NOT_FOUND', 'Queue ticket not found.');
-    }
-    const estimate = await this.estimateForTicket(t, t.branchId, t.id);
-    return {
-      ticket: this.toResponse(t),
-      position: estimate.position,
-      estimatedWaitMinutes: estimate.estimatedWaitMinutes,
-      estimateBasis: {
-        customersAhead: estimate.customersAhead,
-        averageServiceMinutes: estimate.averageServiceMinutes,
-      },
-      estimateNote: ESTIMATE_NOTE,
-    };
-  }
-
   async overview(businessId: string, branchId: string) {
     await this.requireBranch(businessId, branchId);
     const waiting = await this.prisma.queueTicket.findMany({
@@ -356,17 +333,6 @@ export class QueuesService {
     });
     if (!branch) throw new ApiError(404, 'BRANCH_NOT_FOUND', 'Branch not found.');
     return branch;
-  }
-
-  private referenceMatches(reference: string, ticketId: string, ticketNumber: number): boolean {
-    const normalized = String(reference || '').trim().toLowerCase();
-    if (!normalized) return false;
-    return (
-      normalized === ticketId.toLowerCase() ||
-      normalized === String(ticketNumber) ||
-      normalized === `t-${ticketNumber}` ||
-      normalized === `ticket-${ticketNumber}`
-    );
   }
 
   /** Duration used for one ticket in an estimate (falls back to the default). */
@@ -479,11 +445,6 @@ export class QueuesService {
       const ticket = await tx.queueTicket.findFirstOrThrow({ where: { id }, include: queueInclude });
       return { ticket: this.toResponse(ticket) };
     });
-  }
-
-  private requireToken(rawToken: string | undefined): string {
-    if (!rawToken) throw new ApiError(401, 'UNAUTHENTICATED', 'Management token required.');
-    return rawToken;
   }
 
   private toResponse(t: any): QueueTicketResponse {

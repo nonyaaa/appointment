@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { registerUser } from "../../lib/api";
 import { IMAGES } from "../../lib/images";
@@ -12,6 +12,16 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
+  const [nextPath, setNextPath] = useState("");
+
+  useEffect(() => {
+    try {
+      const n = new URLSearchParams(window.location.search).get("next");
+      if (n && n.startsWith("/") && !n.startsWith("//")) setNextPath(n);
+    } catch {}
+  }, []);
+
+  const signInHref = nextPath ? `/account?next=${encodeURIComponent(nextPath)}` : "/account";
 
   async function submit(e) {
     e.preventDefault();
@@ -33,13 +43,13 @@ export default function RegisterPage() {
         <div className="auth-art" style={{ backgroundImage: `url(${IMAGES.choosingPad})` }}>
           <div className="auth-art-text">
             <span className="badge">Join Slotwise</span>
-            <h1>Start taking bookings today.</h1>
-            <p>Create your account, add your business, and publish your booking page in a few minutes.</p>
+            <h1>Book and manage your visits.</h1>
+            <p>Create an account to book appointments, reschedule visits and follow walk-in queue tickets.</p>
           </div>
         </div>
         <div>
           <h1>Create an account</h1>
-          <p className="lede">Use your email to create a staff or owner account.</p>
+          <p className="lede">Sign up with your email. You need an account to book appointments.</p>
           <form className="panel" onSubmit={submit}>
             <div className="field">
               <label htmlFor="name">Name (optional)</label>
@@ -73,9 +83,12 @@ export default function RegisterPage() {
               <button className="btn btn-primary" type="submit" disabled={loading || password.length < 10}>
                 {loading ? "Creating..." : "Create account"}
               </button>
+              {done && (
+                <a className="btn" href={signInHref}>Sign in</a>
+              )}
             </div>
             <p className="muted" style={{ marginTop: 12 }}>
-              Already have an account? <Link href="/account">Sign in</Link>
+              Already have an account? <a href={signInHref}>Sign in</a>
             </p>
           </form>
         </div>
