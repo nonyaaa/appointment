@@ -1,11 +1,16 @@
 import { Injectable } from '@nestjs/common';
+import { PasswordService } from '../auth/password.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiError } from '../common/errors/api-error.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { PlatformPermission, PlatformRole } from '../generated/prisma/enums.js';
 
 @Injectable()
 export class PlatformService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly passwords: PasswordService,
+  ) {}
 
   async overview() {
     const now = new Date();
@@ -339,6 +344,169 @@ export class PlatformService {
       data: { suspendedAt: null, suspendedReason: null },
       select: { id: true, suspendedAt: true, suspendedReason: true },
     });
+  }
+
+  async getAdmin(id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        platformRole: true,
+        suspendedAt: true,
+        createdAt: true,
+        platformPermissions: { select: { permission: true } },
+      },
+    });
+    if (!user || user.platformRole === 'NONE') throw new ApiError(404, 'NOT_FOUND', 'Platform administrator not found.');
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.platformRole,
+      suspended: !!user.suspendedAt,
+      suspendedAt: user.suspendedAt?.toISOString() ?? null,
+      createdAt: user.createdAt.toISOString(),
+      permissions: user.platformPermissions.map((p) => p.permission),
+    };
+  }
+
+  async listAdmins() {
+    const users = await this.prisma.user.findMany({
+      where: { platformRole: { not: 'NONE' } },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        platformRole: true,
+        suspendedAt: true,
+        createdAt: true,
+        platformPermissions: { select: { permission: true } },
+      },
+    });
+    return {
+      total: users.length,
+      admins: users.map((u) => ({
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        role: u.platformRole,
+        suspended: !!u.suspendedAt,
+        suspendedAt: u.suspendedAt?.toISOString() ?? null,
+        createdAt: u.createdAt.toISOString(),
+        permissions: u.platformPermissions.map((p) => p.permission),
+      })),
+    };
+  }
+
+  async createAdmin(
+    dto: { email: string; name?: string; password: string; role: PlatformRole; permissions?: PlatformPermission[] },
+    actorUserId: string,
+  ) {
+    const existing = await this.prisma.user.findUnique({ where: { email: dto.email }, select: { id: true } });
+    if (existing) throw new ApiError(409, 'CONFLICT', 'An account with this email already exists.');
+    const passwordHash = await this.passwords.hash(dto.password);
+    const role = dto.role;
+    const allPermissions = Object.values(PlatformPermission);
+    const permissions =
+      role === PlatformRole.SUPER_ADMIN
+        ? allPermissions
+        : dto.permissions && dto.permissions.length > 0
+          ? dto.permissions
+          : allPermissions;
+    const user = await this.prisma.user.create({
+      data: {
+        email: dto.email,
+        passwordHash,
+        name: dto.name ?? null,
+        emailVerifiedAt: new Date(),
+        platformRole: role,
+      },
+      select: { id: true },
+    });
+    await this.prisma.platformAdminPermission.createMany({
+      data: permissions.map((permission) => ({
+        userId: user.id,
+        permission,
+        grantedByUserId: actorUserId,
+      })),
+      skipDuplicates: true,
+    });
+    return this.getAdmin(user.id);
+  }
+
+  async updateAdmin(
+    id: string,
+    dto: { name?: string; role?: PlatformRole; permissions?: PlatformPermission[]; password?: string },
+    actorUserId: string,
+  ) {
+    const existing = await this.prisma.user.findUnique({
+      where: { id },
+      select: { id: true, platformRole: true },
+    });
+    if (!existing || existing.platformRole === 'NONE') throw new ApiError(404, 'NOT_FOUND', 'Platform administrator not found.');
+
+    if (id === actorUserId && dto.role && dto.role !== existing.platformRole) {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot change your own role.');
+    }
+    if (id === actorUserId && dto.permissions) {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot change your own permissions.');
+    }
+
+    if (existing.platformRole === PlatformRole.SUPER_ADMIN && dto.role && dto.role !== PlatformRole.SUPER_ADMIN) {
+      const superCount = await this.prisma.user.count({ where: { platformRole: PlatformRole.SUPER_ADMIN } });
+      if (superCount <= 1) throw new ApiError(409, 'CONFLICT', 'Cannot demote the last super administrator.');
+    }
+
+    const data: Prisma.UserUpdateInput = {};
+    if (dto.name !== undefined) data.name = dto.name ?? null;
+    if (dto.role !== undefined) data.platformRole = dto.role;
+    if (dto.password !== undefined) data.passwordHash = await this.passwords.hash(dto.password);
+    if (Object.keys(data).length > 0) {
+      await this.prisma.user.update({ where: { id }, data });
+    }
+
+    if (dto.permissions) {
+      await this.prisma.platformAdminPermission.deleteMany({ where: { userId: id } });
+      await this.prisma.platformAdminPermission.createMany({
+        data: dto.permissions.map((permission) => ({
+          userId: id,
+          permission,
+          grantedByUserId: actorUserId,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    if (dto.role === PlatformRole.SUPER_ADMIN) {
+      const allPermissions = Object.values(PlatformPermission);
+      await this.prisma.platformAdminPermission.deleteMany({ where: { userId: id } });
+      await this.prisma.platformAdminPermission.createMany({
+        data: allPermissions.map((permission) => ({
+          userId: id,
+          permission,
+          grantedByUserId: actorUserId,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    return this.getAdmin(id);
+  }
+
+  async removeAdmin(id: string, actorUserId: string) {
+    if (id === actorUserId) throw new ApiError(403, 'FORBIDDEN', 'You cannot remove your own admin access.');
+    const existing = await this.prisma.user.findUnique({ where: { id }, select: { id: true, platformRole: true } });
+    if (!existing || existing.platformRole === 'NONE') throw new ApiError(404, 'NOT_FOUND', 'Platform administrator not found.');
+    if (existing.platformRole === PlatformRole.SUPER_ADMIN) {
+      const superCount = await this.prisma.user.count({ where: { platformRole: PlatformRole.SUPER_ADMIN } });
+      if (superCount <= 1) throw new ApiError(409, 'CONFLICT', 'Cannot remove the last super administrator.');
+    }
+    await this.prisma.platformAdminPermission.deleteMany({ where: { userId: id } });
+    await this.prisma.user.update({ where: { id }, data: { platformRole: PlatformRole.NONE } });
+    return { id, removed: true };
   }
 
   async listAuditLogs(opts: { page?: number; pageSize?: number }) {

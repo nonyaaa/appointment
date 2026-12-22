@@ -1,9 +1,5 @@
 import "./globals.css";
-import Link from "next/link";
-import ThemeToggle from "../components/ThemeToggle";
-import BackButton from "../components/BackButton";
-import UserMenu from "../components/UserMenu";
-import NotificationIcon from "../components/NotificationIcon";
+import Navbar from "../components/Navbar";
 
 export const metadata = {
   title: "QfromHome",
@@ -29,36 +25,7 @@ export default function RootLayout({ children }) {
       </head>
       <body>
         <a className="skip-link" href="#main-content">Skip to main content</a>
-        <header className="top">
-          <div className="top-inner">
-            <div className="top-left">
-              <BackButton />
-              <Link href="/" className="brand" aria-label="QfromHome home">
-                <span className="brand-mark qmark" aria-hidden="true">
-                  <svg viewBox="0 0 32 32" width="32" height="32" fill="none">
-                    <circle cx="15" cy="15" r="8.5" stroke="currentColor" strokeWidth="3" />
-                    <path d="M19.5 19.5 25 25" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-                    <circle cx="24.5" cy="8" r="2.2" fill="#ffcb7d" />
-                  </svg>
-                </span>
-                <span className="brand-name">
-                  Qfrom<em>Home</em>
-                </span>
-              </Link>
-            </div>
-            <nav className="nav" aria-label="Main navigation">
-              <Link href="/">Home</Link>
-              <Link href="/#browse">Book it</Link>
-              <Link href="/staff">Staff</Link>
-              <Link href="/dashboard">Dashboard</Link>
-            </nav>
-            <div className="top-right">
-              <ThemeToggle />
-              <NotificationIcon />
-              <UserMenu />
-            </div>
-          </div>
-        </header>
+        <Navbar />
         <div id="main-content" tabIndex={-1}>
           {children}
         </div>

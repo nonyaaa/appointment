@@ -41,6 +41,7 @@ export class PlatformAdminGuard implements CanActivate {
         'BUSINESSES_MANAGE',
         'USERS_READ',
         'USERS_MANAGE',
+        'ADMINS_MANAGE',
         'AUDIT_READ',
       ] as const;
       for (const p of all) {

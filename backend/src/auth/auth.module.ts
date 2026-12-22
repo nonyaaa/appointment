@@ -12,5 +12,6 @@ import { RateLimitGuard } from '../common/guards/rate-limit.guard.js';
   imports: [MailModule],
   controllers: [AuthController, MeController],
   providers: [AuthService, PasswordService, TokenService, OriginGuard, RateLimitGuard],
+  exports: [PasswordService],
 })
 export class AuthModule {}

@@ -30,6 +30,7 @@ enum PlatformPermission {
   BUSINESSES_MANAGE
   USERS_READ
   USERS_MANAGE
+  ADMINS_MANAGE
   AUDIT_READ
 }
 

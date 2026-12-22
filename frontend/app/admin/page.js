@@ -2,6 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { api, loginUser, logoutUser, fetchMe } from "../../lib/api";
+import Link from "next/link";
+
+const PERMISSIONS = [
+  "OVERVIEW_READ",
+  "BUSINESSES_READ",
+  "BUSINESSES_MANAGE",
+  "USERS_READ",
+  "USERS_MANAGE",
+  "ADMINS_MANAGE",
+  "AUDIT_READ",
+];
 
 export default function PlatformAdminPage() {
   const [user, setUser] = useState(null);
@@ -16,6 +27,22 @@ export default function PlatformAdminPage() {
   const [businesses, setBusinesses] = useState(null);
   const [users, setUsers] = useState(null);
   const [auditLogs, setAuditLogs] = useState(null);
+  const [admins, setAdmins] = useState(null);
+
+  const [adminForm, setAdminForm] = useState({
+    email: "",
+    password: "",
+    name: "",
+    role: "ADMIN",
+    permissions: [...PERMISSIONS],
+  });
+  const [editingAdmin, setEditingAdmin] = useState(null);
+  const [editForm, setEditForm] = useState({
+    name: "",
+    role: "ADMIN",
+    permissions: [],
+    password: "",
+  });
 
   async function signIn(e) {
     e.preventDefault();
@@ -45,6 +72,7 @@ export default function PlatformAdminPage() {
     setBusinesses(null);
     setUsers(null);
     setAuditLogs(null);
+    setAdmins(null);
   }
 
   async function loadOverview() {
@@ -79,12 +107,21 @@ export default function PlatformAdminPage() {
     }
   }
 
+  async function loadAdmins() {
+    try {
+      setAdmins(await api.get("/platform/admins"));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
   useEffect(() => {
     if (!platformAdmin) return;
     if (tab === "overview" && !overview) loadOverview();
     if (tab === "businesses" && !businesses) loadBusinesses();
     if (tab === "users" && !users) loadUsers();
     if (tab === "audit" && !auditLogs) loadAudit();
+    if (tab === "admins" && !admins) loadAdmins();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [platformAdmin, tab]);
 
@@ -128,6 +165,73 @@ export default function PlatformAdminPage() {
     }
   }
 
+  async function createAdmin(e) {
+    e.preventDefault();
+    setError("");
+    try {
+      await api.post("/platform/admins", {
+        email: adminForm.email,
+        password: adminForm.password,
+        name: adminForm.name || undefined,
+        role: adminForm.role,
+        permissions: adminForm.role === "SUPER_ADMIN" ? undefined : adminForm.permissions,
+      });
+      setAdminForm({ email: "", password: "", name: "", role: "ADMIN", permissions: [...PERMISSIONS] });
+      await loadAdmins();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  function startEditAdmin(a) {
+    setEditingAdmin(a);
+    setEditForm({
+      name: a.name || "",
+      role: a.role,
+      permissions: a.permissions || [],
+      password: "",
+    });
+  }
+
+  async function saveEditAdmin(e) {
+    e.preventDefault();
+    if (!editingAdmin) return;
+    setError("");
+    try {
+      const payload = {
+        name: editForm.name,
+        role: editForm.role,
+        permissions: editForm.role === "SUPER_ADMIN" ? undefined : editForm.permissions,
+      };
+      if (editForm.password) payload.password = editForm.password;
+      await api.patch(`/platform/admins/${editingAdmin.id}`, payload);
+      setEditingAdmin(null);
+      await loadAdmins();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function removeAdmin(id) {
+    if (!window.confirm("Remove this administrator's access?")) return;
+    setError("");
+    try {
+      await api.delete(`/platform/admins/${id}`);
+      await loadAdmins();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  function togglePermission(formSetter, permission) {
+    formSetter((prev) => {
+      const set = new Set(prev.permissions);
+      if (set.has(permission)) set.delete(permission);
+      else set.add(permission);
+      return { ...prev, permissions: Array.from(set) };
+    });
+  }
+
   if (!user || !platformAdmin) {
     return (
       <main className="wrap">
@@ -151,6 +255,14 @@ export default function PlatformAdminPage() {
     );
   }
 
+  const navItems = [
+    { key: "overview", label: "Dashboard / Overview" },
+    { key: "businesses", label: "Businesses" },
+    { key: "users", label: "Users" },
+    { key: "admins", label: "Admins" },
+    { key: "audit", label: "Audit" },
+  ];
+
   return (
     <main className="wrap">
       <div className="actions" style={{ justifyContent: "space-between" }}>
@@ -162,156 +274,289 @@ export default function PlatformAdminPage() {
       </div>
       {error && <p className="error" role="alert">{error}</p>}
 
-      <div className="tab-row">
-        {["overview", "businesses", "users", "audit"].map((t) => (
-          <button
-            key={t}
-            type="button"
-            className={`chip ${tab === t ? "active" : ""}`}
-            onClick={() => setTab(t)}
-          >
-            {t.charAt(0).toUpperCase() + t.slice(1)}
-          </button>
-        ))}
-      </div>
-
-      {tab === "overview" && overview && (
-        <section className="panel">
-          <div className="stat-grid">
-            <div className="stat-card"><span className="stat-label">Total businesses</span><span className="stat-value">{overview.totalBusinesses}</span></div>
-            <div className="stat-card"><span className="stat-label">Published businesses</span><span className="stat-value">{overview.publishedBusinesses}</span></div>
-            <div className="stat-card"><span className="stat-label">Suspended businesses</span><span className="stat-value">{overview.suspendedBusinesses}</span></div>
-            <div className="stat-card"><span className="stat-label">Registered users</span><span className="stat-value">{overview.totalUsers}</span></div>
-            <div className="stat-card"><span className="stat-label">Suspended users</span><span className="stat-value">{overview.suspendedUsers}</span></div>
-            <div className="stat-card"><span className="stat-label">Appointments</span><span className="stat-value">{overview.totalAppointments}</span></div>
-            <div className="stat-card"><span className="stat-label">Queue tickets</span><span className="stat-value">{overview.totalQueueTickets}</span></div>
-          </div>
-          <h3>Business growth (last 6 months)</h3>
-          <div className="chip-row">
-            {overview.businessGrowth.map((g) => (
-              <span key={g.month} className="chip">{g.month}: {g.count}</span>
+      <div className="admin-shell">
+        <aside className="admin-sidebar">
+          <h2>Menu</h2>
+          <div className="sidebar-nav">
+            {navItems.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={`sidebar-item ${tab === item.key ? "active" : ""}`}
+                onClick={() => setTab(item.key)}
+              >
+                {item.label}
+              </button>
             ))}
           </div>
-        </section>
-      )}
-
-      {tab === "businesses" && businesses && (
-        <section className="panel">
-          <p className="muted">{businesses.total} businesses</p>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Category</th>
-                  <th>Status</th>
-                  <th>Registered</th>
-                  <th>Members</th>
-                  <th>Appointments</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {businesses.businesses.map((b) => (
-                  <tr key={b.id}>
-                    <td>{b.name}<br /><span className="muted">{b.slug}</span></td>
-                    <td>{b.category?.name || "-"}</td>
-                    <td>
-                      {b.suspended ? <span className="badge cancelled">suspended</span> : b.published ? <span className="badge confirmed">published</span> : <span className="badge">unpublished</span>}
-                    </td>
-                    <td>{new Date(b.registrationDate).toLocaleDateString()}</td>
-                    <td>{b.memberCount}</td>
-                    <td>{b.appointmentCount}</td>
-                    <td>
-                      <div className="actions">
-                        {b.suspended ? (
-                          <button className="btn ghost small" onClick={() => reactivateBusiness(b.id)}>Reactivate</button>
-                        ) : (
-                          <button className="btn ghost small" onClick={() => suspendBusiness(b.id)}>Suspend</button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="sidebar-bottom">
+            <Link href="/account" className="btn ghost small">My account</Link>
+            <button className="btn ghost small" onClick={signOut}>Sign out</button>
           </div>
-        </section>
-      )}
+        </aside>
 
-      {tab === "users" && users && (
-        <section className="panel">
-          <p className="muted">{users.total} users</p>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Verified</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th>Registered</th>
-                  <th>Memberships</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.users.map((u) => (
-                  <tr key={u.id}>
-                    <td>{u.name || "-"}</td>
-                    <td>{u.email}</td>
-                    <td>{u.emailVerified ? "yes" : "no"}</td>
-                    <td>{u.platformRole}</td>
-                    <td>{u.suspended ? <span className="badge cancelled">suspended</span> : <span className="badge confirmed">active</span>}</td>
-                    <td>{new Date(u.registrationDate).toLocaleDateString()}</td>
-                    <td>{u.membershipCount}</td>
-                    <td>
-                      <div className="actions">
-                        {u.platformRole === "NONE" && (u.suspended ? (
-                          <button className="btn ghost small" onClick={() => reactivateUser(u.id)}>Reactivate</button>
-                        ) : (
-                          <button className="btn ghost small" onClick={() => suspendUser(u.id)}>Suspend</button>
+        <section className="admin-content">
+          {tab === "overview" && overview && (
+            <section className="panel">
+              <div className="stat-grid">
+                <div className="stat-card"><span className="stat-label">Total businesses</span><span className="stat-value">{overview.totalBusinesses}</span></div>
+                <div className="stat-card"><span className="stat-label">Published businesses</span><span className="stat-value">{overview.publishedBusinesses}</span></div>
+                <div className="stat-card"><span className="stat-label">Suspended businesses</span><span className="stat-value">{overview.suspendedBusinesses}</span></div>
+                <div className="stat-card"><span className="stat-label">Registered users</span><span className="stat-value">{overview.totalUsers}</span></div>
+                <div className="stat-card"><span className="stat-label">Suspended users</span><span className="stat-value">{overview.suspendedUsers}</span></div>
+                <div className="stat-card"><span className="stat-label">Appointments</span><span className="stat-value">{overview.totalAppointments}</span></div>
+                <div className="stat-card"><span className="stat-label">Queue tickets</span><span className="stat-value">{overview.totalQueueTickets}</span></div>
+              </div>
+              <h3>Business growth (last 6 months)</h3>
+              <div className="chip-row">
+                {overview.businessGrowth.map((g) => (
+                  <span key={g.month} className="chip">{g.month}: {g.count}</span>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {tab === "businesses" && businesses && (
+            <section className="panel">
+              <p className="muted">{businesses.total} businesses</p>
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Category</th>
+                      <th>Status</th>
+                      <th>Registered</th>
+                      <th>Members</th>
+                      <th>Appointments</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {businesses.businesses.map((b) => (
+                      <tr key={b.id}>
+                        <td>{b.name}<br /><span className="muted">{b.slug}</span></td>
+                        <td>{b.category?.name || "-"}</td>
+                        <td>
+                          {b.suspended ? <span className="badge cancelled">suspended</span> : b.published ? <span className="badge confirmed">published</span> : <span className="badge">unpublished</span>}
+                        </td>
+                        <td>{new Date(b.registrationDate).toLocaleDateString()}</td>
+                        <td>{b.memberCount}</td>
+                        <td>{b.appointmentCount}</td>
+                        <td>
+                          <div className="actions">
+                            {b.suspended ? (
+                              <button className="btn ghost small" onClick={() => reactivateBusiness(b.id)}>Reactivate</button>
+                            ) : (
+                              <button className="btn ghost small" onClick={() => suspendBusiness(b.id)}>Suspend</button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {tab === "users" && users && (
+            <section className="panel">
+              <p className="muted">{users.total} users</p>
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Email</th>
+                      <th>Verified</th>
+                      <th>Role</th>
+                      <th>Status</th>
+                      <th>Registered</th>
+                      <th>Memberships</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {users.users.map((u) => (
+                      <tr key={u.id}>
+                        <td>{u.name || "-"}</td>
+                        <td>{u.email}</td>
+                        <td>{u.emailVerified ? "yes" : "no"}</td>
+                        <td>{u.platformRole}</td>
+                        <td>{u.suspended ? <span className="badge cancelled">suspended</span> : <span className="badge confirmed">active</span>}</td>
+                        <td>{new Date(u.registrationDate).toLocaleDateString()}</td>
+                        <td>{u.membershipCount}</td>
+                        <td>
+                          <div className="actions">
+                            {u.platformRole === "NONE" && (u.suspended ? (
+                              <button className="btn ghost small" onClick={() => reactivateUser(u.id)}>Reactivate</button>
+                            ) : (
+                              <button className="btn ghost small" onClick={() => suspendUser(u.id)}>Suspend</button>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {tab === "admins" && (
+            <section className="panel">
+              <h3>Add administrator</h3>
+              <form className="panel" onSubmit={createAdmin} style={{ marginBottom: 16 }}>
+                <div className="field">
+                  <label>Email</label>
+                  <input type="email" required value={adminForm.email} onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label>Name</label>
+                  <input value={adminForm.name} onChange={(e) => setAdminForm({ ...adminForm, name: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label>Password</label>
+                  <input type="password" required minLength={8} value={adminForm.password} onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label>Role</label>
+                  <select value={adminForm.role} onChange={(e) => setAdminForm({ ...adminForm, role: e.target.value })}>
+                    <option value="ADMIN">Admin</option>
+                    <option value="SUPER_ADMIN">Super admin</option>
+                  </select>
+                </div>
+                {adminForm.role !== "SUPER_ADMIN" && (
+                  <div className="field">
+                    <label>Permissions</label>
+                    <div className="perm-grid">
+                      {PERMISSIONS.map((p) => (
+                        <label key={p}>
+                          <input
+                            type="checkbox"
+                            checked={adminForm.permissions.includes(p)}
+                            onChange={() => togglePermission(setAdminForm, p)}
+                          />
+                          {p}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="actions">
+                  <button className="btn" type="submit">Add admin</button>
+                </div>
+              </form>
+
+              {editingAdmin && (
+                <form className="panel" onSubmit={saveEditAdmin} style={{ marginBottom: 16 }}>
+                  <h3>Edit: {editingAdmin.email}</h3>
+                  <div className="field">
+                    <label>Name</label>
+                    <input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
+                  </div>
+                  <div className="field">
+                    <label>New password (optional)</label>
+                    <input type="password" minLength={8} value={editForm.password} onChange={(e) => setEditForm({ ...editForm, password: e.target.value })} />
+                  </div>
+                  <div className="field">
+                    <label>Role</label>
+                    <select value={editForm.role} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}>
+                      <option value="ADMIN">Admin</option>
+                      <option value="SUPER_ADMIN">Super admin</option>
+                    </select>
+                  </div>
+                  {editForm.role !== "SUPER_ADMIN" && (
+                    <div className="field">
+                      <label>Permissions</label>
+                      <div className="perm-grid">
+                        {PERMISSIONS.map((p) => (
+                          <label key={p}>
+                            <input
+                              type="checkbox"
+                              checked={editForm.permissions.includes(p)}
+                              onChange={() => togglePermission(setEditForm, p)}
+                            />
+                            {p}
+                          </label>
                         ))}
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+                    </div>
+                  )}
+                  <div className="actions">
+                    <button className="btn" type="submit">Save</button>
+                    <button className="btn ghost" type="button" onClick={() => setEditingAdmin(null)}>Cancel</button>
+                  </div>
+                </form>
+              )}
 
-      {tab === "audit" && auditLogs && (
-        <section className="panel">
-          <p className="muted">{auditLogs.total} log entries</p>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Actor</th>
-                  <th>Action</th>
-                  <th>Entity</th>
-                  <th>IP</th>
-                </tr>
-              </thead>
-              <tbody>
-                {auditLogs.logs.map((l) => (
-                  <tr key={l.id}>
-                    <td>{new Date(l.createdAt).toLocaleString()}</td>
-                    <td>{l.actor?.email || "-"}</td>
-                    <td>{l.action}</td>
-                    <td>{l.entityType}{l.entityId ? ` · ${l.entityId}` : ""}</td>
-                    <td>{l.ipAddress || "-"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              <p className="muted">{admins?.total ?? 0} administrators</p>
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Email</th>
+                      <th>Role</th>
+                      <th>Permissions</th>
+                      <th>Status</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(admins?.admins || []).map((a) => (
+                      <tr key={a.id}>
+                        <td>{a.name || "-"}</td>
+                        <td>{a.email}</td>
+                        <td>{a.role}</td>
+                        <td style={{ fontSize: 12 }}>{a.permissions.join(", ")}</td>
+                        <td>{a.suspended ? <span className="badge cancelled">suspended</span> : <span className="badge confirmed">active</span>}</td>
+                        <td>
+                          <div className="actions">
+                            <button className="btn ghost small" onClick={() => startEditAdmin(a)}>Edit</button>
+                            <button className="btn ghost small" onClick={() => removeAdmin(a.id)}>Remove</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {tab === "audit" && auditLogs && (
+            <section className="panel">
+              <p className="muted">{auditLogs.total} log entries</p>
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>When</th>
+                      <th>Actor</th>
+                      <th>Action</th>
+                      <th>Entity</th>
+                      <th>IP</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {auditLogs.logs.map((l) => (
+                      <tr key={l.id}>
+                        <td>{new Date(l.createdAt).toLocaleString()}</td>
+                        <td>{l.actor?.email || "-"}</td>
+                        <td>{l.action}</td>
+                        <td>{l.entityType}{l.entityId ? ` · ${l.entityId}` : ""}</td>
+                        <td>{l.ipAddress || "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
         </section>
-      )}
+      </div>
     </main>
   );
 }

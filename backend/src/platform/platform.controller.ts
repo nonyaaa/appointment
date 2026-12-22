@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -25,6 +26,8 @@ import type { AuthenticatedUser, RequestWithContext } from '../common/http/reque
 import { PlatformService } from './platform.service.js';
 import { PlatformAuditService } from './platform-audit.service.js';
 import { SuspendDto } from './dto/suspend.dto.js';
+import { CreatePlatformAdminDto } from './dto/create-platform-admin.dto.js';
+import { UpdatePlatformAdminDto } from './dto/update-platform-admin.dto.js';
 import { extractRequestMeta } from '../common/http/request-context.js';
 
 @ApiTags('Platform')
@@ -236,5 +239,74 @@ export class PlatformController {
       page: page ? Number(page) : undefined,
       pageSize: pageSize ? Number(pageSize) : undefined,
     });
+  }
+
+  @Get('admins')
+  @PlatformPermissions('ADMINS_MANAGE')
+  @ApiOperation({ summary: 'List platform administrators.' })
+  listAdmins() {
+    return this.platform.listAdmins();
+  }
+
+  @Post('admins')
+  @PlatformPermissions('ADMINS_MANAGE')
+  @ApiOperation({ summary: 'Create a platform administrator.' })
+  async createAdmin(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreatePlatformAdminDto,
+    @Req() request: RequestWithContext,
+  ) {
+    const result = await this.platform.createAdmin(dto, user.id);
+    await this.audit.record({
+      actorUserId: user.id,
+      action: 'PLATFORM_ADMIN_CREATED',
+      entityType: 'User',
+      entityId: result.id,
+      metadata: { email: result.email, role: result.role },
+      meta: extractRequestMeta(request),
+    });
+    return result;
+  }
+
+  @Patch('admins/:id')
+  @PlatformPermissions('ADMINS_MANAGE')
+  @ApiOperation({ summary: 'Update a platform administrator.' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  async updateAdmin(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdatePlatformAdminDto,
+    @Req() request: RequestWithContext,
+  ) {
+    const result = await this.platform.updateAdmin(id, dto, user.id);
+    await this.audit.record({
+      actorUserId: user.id,
+      action: 'PLATFORM_ADMIN_UPDATED',
+      entityType: 'User',
+      entityId: id,
+      metadata: { role: result.role },
+      meta: extractRequestMeta(request),
+    });
+    return result;
+  }
+
+  @Delete('admins/:id')
+  @PlatformPermissions('ADMINS_MANAGE')
+  @ApiOperation({ summary: 'Remove platform administrator access.' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  async removeAdmin(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: RequestWithContext,
+  ) {
+    const result = await this.platform.removeAdmin(id, user.id);
+    await this.audit.record({
+      actorUserId: user.id,
+      action: 'PLATFORM_ADMIN_REMOVED',
+      entityType: 'User',
+      entityId: id,
+      meta: extractRequestMeta(request),
+    });
+    return result;
   }
 }
