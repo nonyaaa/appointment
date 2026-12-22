@@ -1077,7 +1077,7 @@ export default function BookingPage() {
         </div>
         <div className="ld-hero-inner">
           <div className="ld-hero-copy">
-            <span className="ld-eyebrow"><span className="ld-pulse" aria-hidden="true" />Slotwise · Booking made simple</span>
+            <span className="ld-eyebrow"><span className="ld-pulse" aria-hidden="true" />QfromHome · Booking made simple</span>
             <h1 className="ld-title">
               Your time,
               <br />
@@ -1102,7 +1102,7 @@ export default function BookingPage() {
             <span className="ld-demo-ring ld-demo-ring-2" />
             <div className="ld-demo-card">
               <div className="ld-demo-top">
-                <span className="ld-demo-brand"><span className="ld-demo-dot" />Slotwise</span>
+                <span className="ld-demo-brand"><span className="ld-demo-dot" />QfromHome</span>
                 <span className="ld-demo-step">Step 3 of 4</span>
               </div>
               <div className="ld-demo-service">
@@ -1409,7 +1409,7 @@ export default function BookingPage() {
 
       <footer className="ld-footer">
         <div className="ld-footer-inner">
-          <Link href="/" className="ld-footer-brand"><span className="brand-mark" aria-hidden="true" />Slotwise</Link>
+          <Link href="/" className="ld-footer-brand"><span className="brand-mark" aria-hidden="true" />QfromHome</Link>
           <p>One calm place for appointments, queues and reminders.</p>
           <nav className="ld-footer-links" aria-label="Footer">
             <a href="#browse">Browse</a>
@@ -1417,7 +1417,7 @@ export default function BookingPage() {
             <Link href="/dashboard">Staff dashboard</Link>
             <Link href="/admin">Staff sign in</Link>
           </nav>
-          <span className="ld-footer-note">Slotwise · Book your time, beautifully.</span>
+          <span className="ld-footer-note">QfromHome · Book your time, beautifully.</span>
         </div>
       </footer>
     </main>

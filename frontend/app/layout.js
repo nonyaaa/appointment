@@ -4,7 +4,7 @@ import ThemeToggle from "../components/ThemeToggle";
 import BackButton from "../components/BackButton";
 
 export const metadata = {
-  title: "Slotwise",
+  title: "QfromHome",
   description: "Book an appointment online in under a minute.",
 };
 
@@ -29,15 +29,23 @@ export default function RootLayout({ children }) {
         <a className="skip-link" href="#main-content">Skip to main content</a>
         <header className="top">
           <div className="top-inner">
-            <Link href="/" className="brand" aria-label="Slotwise home">
-              <span className="brand-mark" aria-hidden="true" />
-              Slotwise
+            <Link href="/" className="brand" aria-label="QfromHome home">
+              <span className="brand-mark qmark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="32" height="32" fill="none">
+                  <circle cx="15" cy="15" r="8.5" stroke="currentColor" strokeWidth="3" />
+                  <path d="M19.5 19.5 25 25" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                  <circle cx="24.5" cy="8" r="2.2" fill="#ffcb7d" />
+                </svg>
+              </span>
+              <span className="brand-name">
+                Qfrom<em>Home</em>
+              </span>
             </Link>
             <nav className="nav" aria-label="Main navigation">
               <BackButton />
               <Link href="/account">My account</Link>
               <Link href="/admin">Staff</Link>
-              <Link href="/dashboard">Dashboard</Link>
+              <Link href="/dashboard" className="nav-cta">Dashboard</Link>
               <ThemeToggle />
             </nav>
           </div>

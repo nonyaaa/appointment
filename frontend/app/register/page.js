@@ -42,7 +42,7 @@ export default function RegisterPage() {
       <div className="auth-grid">
         <div className="auth-art" style={{ backgroundImage: `url(${IMAGES.choosingPad})` }}>
           <div className="auth-art-text">
-            <span className="badge">Join Slotwise</span>
+            <span className="badge">Join QfromHome</span>
             <h1>Book and manage your visits.</h1>
             <p>Create an account to book appointments, reschedule visits and follow walk-in queue tickets.</p>
           </div>

@@ -127,7 +127,7 @@ export default function DashboardLayout({ children }) {
         <div className="auth-grid">
           <div className="auth-art" style={{ backgroundImage: "url(/pics/tickets.jpg)" }}>
             <div className="auth-art-text">
-              <span className="badge">Slotwise workspace</span>
+              <span className="badge">QfromHome workspace</span>
               <h1>Run your whole day from one place.</h1>
               <p>Appointments, walk-in queue, staff schedules and reminders — all in one dashboard.</p>
             </div>
@@ -174,7 +174,7 @@ export default function DashboardLayout({ children }) {
         <div className="dash-brand-row">
           <Link href="/dashboard" className="dash-brand">
             <span className="brand-mark" aria-hidden="true" />
-            Slotwise
+            QfromHome
           </Link>
           <Link href="/" className="dash-visit" title="Open public booking site">Public site ↗</Link>
         </div>
@@ -285,7 +285,7 @@ function CreateBusiness({ onCreated }) {
     <div className="wrap" style={{ paddingBlock: 12 }}>
       <div className="page-hero" style={{ backgroundImage: "url(/pics/aurora.jpg)" }}>
         <div>
-          <span className="badge">Welcome to Slotwise</span>
+          <span className="badge">Welcome to QfromHome</span>
           <h1>Create your first business</h1>
           <p>Add one basic detail now. You can set up branches, services, staff and working hours right after.</p>
         </div>
