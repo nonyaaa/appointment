@@ -74,27 +74,27 @@ export default function RegisterPage() {
               <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
             </div>
             <div className="field">
-              <label htmlFor="password">Password (at least 10 characters)</label>
+              <label htmlFor="password">Password (at least 8 characters)</label>
               <input
                 id="password"
                 type="password"
                 required
-                minLength={10}
+                minLength={8}
                 value={password}
                 onChange={(e) => { setPassword(e.target.value); setError(""); }}
                 autoComplete="new-password"
                 aria-describedby="password-hint"
               />
               <span id="password-hint" className="muted" style={{ fontSize: 12 }}>
-                {password.length > 0 && password.length < 10
-                  ? `${10 - password.length} more character${10 - password.length === 1 ? "" : "s"} needed.`
-                  : "Use at least 10 characters."}
+                {password.length > 0 && password.length < 8
+                  ? `${8 - password.length} more character${8 - password.length === 1 ? "" : "s"} needed.`
+                  : "Use at least 8 characters."}
               </span>
             </div>
             {error && <p className="alert error" role="alert">{error}</p>}
             {done && <p className="alert success" role="status">Account created. Check your email to verify your account, then sign in.</p>}
             <div className="actions">
-              <button className="btn btn-primary" type="submit" disabled={loading || password.length < 10 || phone.trim().length < 5}>
+              <button className="btn btn-primary" type="submit" disabled={loading || password.length < 8 || phone.trim().length < 5}>
                 {loading ? "Creating..." : "Create account"}
               </button>
               {done && (

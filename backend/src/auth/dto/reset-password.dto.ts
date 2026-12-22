@@ -7,9 +7,9 @@ export class ResetPasswordDto {
   @Length(20, 200)
   token!: string;
 
-  @ApiProperty({ example: 'a-new-correct-horse-42', minLength: 10, maxLength: 128 })
+  @ApiProperty({ example: 'a-new-correct-horse-42', minLength: 8, maxLength: 128 })
   @IsString()
-  @MinLength(10)
+  @MinLength(8)
   @MaxLength(128)
   newPassword!: string;
 }

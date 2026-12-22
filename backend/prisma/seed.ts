@@ -65,7 +65,7 @@ async function main(): Promise<void> {
       console.log('SEED_OWNER_EMAIL and SEED_OWNER_PASSWORD are not set. Skipped the demo owner account.');
       return;
     }
-    if (ownerPassword.length < 10) {
+    if (ownerPassword.length < 8) {
       throw new Error('SEED_OWNER_PASSWORD must be at least 10 characters long.');
     }
 
