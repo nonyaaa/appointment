@@ -170,11 +170,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .nav {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 999px;
-  background: rgba(246, 251, 248, 0.06);
-  border: 1px solid rgba(246, 251, 248, 0.1);
+  gap: 8px;
 }
 .nav a {
   color: rgba(246, 251, 248, 0.78);
@@ -185,6 +181,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
   border-radius: 999px;
   transition: all 0.2s ease;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  box-sizing: border-box;
 }
 .nav a:hover { color: #05252c; background: #5ff2d4; }
 .nav a.nav-cta { background: #ffcb7d; color: #05252c; font-weight: 600; }
@@ -211,6 +211,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
   transition: all 0.2s ease;
   white-space: nowrap;
   max-width: 200px;
+  min-height: 34px;
+  box-sizing: border-box;
 }
 .user-trigger:hover { background: rgba(95, 242, 212, 0.18); border-color: rgba(95, 242, 212, 0.45); }
 .user-avatar { width: 26px; height: 26px; font-size: 11px; flex: 0 0 26px; }
@@ -252,6 +254,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
   border: 1px solid rgba(246, 251, 248, 0.16);
   border-radius: 999px;
   transition: all 0.2s ease;
+  min-height: 34px;
+  box-sizing: border-box;
 }
 .nav .btn.ghost.small:hover, .nav button.btn:hover { background: rgba(95, 242, 212, 0.18); border-color: rgba(95, 242, 212, 0.45); color: #f6fbf8; }
 .top :focus-visible { outline-color: #ffcb7d; }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import ThemeToggle from "../components/ThemeToggle";
 import BackButton from "../components/BackButton";
 import UserMenu from "../components/UserMenu";
+import NotificationIcon from "../components/NotificationIcon";
 
 export const metadata = {
   title: "QfromHome",
@@ -51,6 +52,7 @@ export default function RootLayout({ children }) {
               <Link href="/admin">Staff</Link>
               <Link href="/dashboard" className="nav-cta">Dashboard</Link>
               <ThemeToggle />
+              <NotificationIcon />
               <UserMenu />
             </nav>
           </div>
