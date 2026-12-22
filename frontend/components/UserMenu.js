@@ -109,21 +109,19 @@ export default function UserMenu({ hideAuthLinks = false } = {}) {
       {open && (
         <div className="user-dropdown" role="menu">
           <Link
-            href={isAdmin ? "/account?tab=profile" : "/account"}
+            href={isAdmin ? "/admin/account" : "/account"}
             role="menuitem"
             onClick={() => {
               setOpen(false);
-              try { window.dispatchEvent(new Event(isAdmin ? "slotwise-open-profile" : "slotwise-open-account")); } catch {}
             }}
           >
             My account
           </Link>
           <Link
-            href="/account?tab=profile"
+            href={isAdmin ? "/admin/account" : "/account?tab=profile"}
             role="menuitem"
             onClick={() => {
               setOpen(false);
-              try { window.dispatchEvent(new Event("slotwise-open-profile")); } catch {}
             }}
           >
             Edit profile
