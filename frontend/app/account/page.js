@@ -50,6 +50,7 @@ function nextTarget() {
 
 export default function AccountPage() {
   const [user, setUser] = useState(null);
+  const [platformAdmin, setPlatformAdmin] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -113,6 +114,7 @@ export default function AccountPage() {
         setUser(me);
         setProfileName(me.name || "");
         setProfilePhone(me.phone || "");
+        try { setPlatformAdmin(await api.get("/platform/me")); } catch { setPlatformAdmin(null); }
         const next = nextTarget();
         if (next) {
           window.location.replace(next);
@@ -651,6 +653,13 @@ export default function AccountPage() {
 
       {tab === "profile" && (
         <div className="overview-grid">
+          {platformAdmin && (
+            <section className="panel" style={{ gridColumn: "1 / -1" }}>
+              <div className="panel-head"><span className="step">Admin</span><h2>Platform administrator</h2></div>
+              <div className="summary-row"><span className="muted">Role</span><strong>{platformAdmin.role}</strong></div>
+              <div className="summary-row"><span className="muted">Permissions</span><strong>{(platformAdmin.permissions || []).join(", ")}</strong></div>
+            </section>
+          )}
           <form className="panel" onSubmit={saveProfile} noValidate>
             <div className="panel-head"><span className="step">Profile</span><h2>Your details</h2></div>
             <div className="field">

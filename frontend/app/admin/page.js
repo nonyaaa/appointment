@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { api, loginUser, logoutUser, fetchMe } from "../../lib/api";
-import Link from "next/link";
 
 const PERMISSIONS = [
   "OVERVIEW_READ",
@@ -316,7 +315,10 @@ export default function PlatformAdminPage() {
             ))}
           </div>
           <div className="sidebar-bottom">
-            <Link href="/account" className="btn ghost small">My account</Link>
+            <div className="sidebar-admin-info">
+              <strong>{user?.name || "Administrator"}</strong>
+              <span>{user?.email || ""}</span>
+            </div>
             <button className="btn ghost small" onClick={signOut}>Sign out</button>
           </div>
         </aside>
