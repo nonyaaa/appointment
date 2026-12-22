@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useBusiness } from "./layout";
 import { api } from "../../lib/api";
-import { businessImage, IMAGES } from "../../lib/images";
+import { IMAGES } from "../../lib/images";
 
 export default function OverviewPage() {
   const { businessId, business, user } = useBusiness() || {};
@@ -53,7 +53,7 @@ export default function OverviewPage() {
   if (!businessId) return <p className="muted">Loading workspace...</p>;
 
   const firstName = (user?.name || "there").split(" ")[0];
-  const cover = businessImage(business?.name, business?.categoryName);
+  const cover = IMAGES.choosingPad;
   const serving = queue?.serving || [];
   const waiting = queue?.waiting || [];
   const current = serving.find((t) => t.status === "SERVING") || serving[0];

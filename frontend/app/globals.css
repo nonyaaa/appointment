@@ -825,6 +825,170 @@ td { font-variant-numeric: tabular-nums; }
 .auth-art-text p { color: rgba(255, 255, 255, 0.86); }
 @media (max-width: 860px) { .auth-grid { grid-template-columns: 1fr; } .auth-art { min-height: 220px; } }
 
+/* Designed business cards (no business photos; imagery stays as UI decoration) */
+.org-cover-design {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  height: 120px;
+  padding: 14px 16px;
+  background: linear-gradient(135deg, var(--accent), #153e4d);
+  color: #fff;
+  position: relative;
+  overflow: hidden;
+}
+.org-cover-design::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1px, transparent 1px);
+  background-size: 14px 14px;
+  opacity: 0.6;
+}
+.org-card-design.cat-beauty-wellness .org-cover-design { background: linear-gradient(135deg, #b06ab3, #f08a9d); }
+.org-card-design.cat-health-medical .org-cover-design { background: linear-gradient(135deg, #1f7a8c, #43b8c9); }
+.org-card-design.cat-food-hospitality .org-cover-design { background: linear-gradient(135deg, #b45309, #f59e0b); }
+.org-card-design.cat-fitness-sports .org-cover-design { background: linear-gradient(135deg, #166534, #4ade80); }
+.org-card-design.cat-education-training .org-cover-design { background: linear-gradient(135deg, #4338ca, #818cf8); }
+.org-card-design.cat-professional-services .org-cover-design { background: linear-gradient(135deg, #334155, #64748b); }
+.org-monogram {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  backdrop-filter: blur(6px);
+}
+.org-design-pill {
+  position: relative;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+/* Business booking banner without a company photo */
+.biz-banner-plain {
+  background:
+    radial-gradient(circle at 85% 20%, rgba(76, 194, 201, 0.35), transparent 45%),
+    linear-gradient(135deg, #0e4f5a 0%, #16324a 100%);
+  min-height: 150px;
+}
+.biz-banner-plain::before { background-image: radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1px); background-size: 18px 18px; }
+
+/* Queue confirmation & customer ticket */
+.ticket-confirm { border-color: var(--accent); }
+.ticket-confirm-grid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 18px; align-items: stretch; }
+@media (max-width: 640px) { .ticket-confirm-grid { grid-template-columns: 1fr; } }
+.ticket-stub {
+  border: 2px dashed var(--accent);
+  border-radius: 14px;
+  background: var(--accent-soft);
+  padding: 18px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+}
+.ticket-stub-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-weight: 600; }
+.ticket-stub-number { font-family: var(--font-display); font-size: 52px; font-weight: 700; line-height: 1; color: var(--accent); }
+.ticket-confirm-info { display: grid; gap: 8px; align-content: start; }
+.ticket-confirm-row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; border-bottom: 1px dashed var(--line); padding-bottom: 6px; }
+.ticket-confirm-link { display: grid; gap: 8px; }
+.ticket-confirm-link label { font-size: 13px; font-weight: 600; }
+.ticket-confirm-link input { flex: 1; min-width: 220px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface-solid); font-size: 12px; }
+.estimate-note { font-size: 12px; margin: 0; }
+.token-details summary { cursor: pointer; font-size: 12px; color: var(--accent); font-weight: 600; }
+
+.queue-serving-list { display: grid; gap: 10px; }
+.queue-serving-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface-solid);
+}
+.queue-ticket-no { font-family: var(--font-display); font-size: 20px; }
+
+/* Ticket history timeline */
+.timeline { list-style: none; margin: 0; padding: 0 0 0 4px; display: grid; gap: 12px; }
+.timeline li { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; }
+.timeline-dot { width: 10px; height: 10px; margin-top: 5px; border-radius: 50%; background: var(--accent); flex: 0 0 10px; box-shadow: 0 0 0 4px var(--accent-soft); }
+
+/* Customer queue ticket page */
+.ticket-hero {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  min-height: 170px;
+  background-size: cover;
+  background-position: center;
+  display: flex;
+  align-items: center;
+  padding: 24px 26px;
+  color: #fff;
+  box-shadow: var(--shadow-lg);
+}
+.ticket-hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, rgba(6, 28, 38, 0.9), rgba(6, 28, 38, 0.35)); }
+.ticket-hero-content { position: relative; }
+.ticket-hero-content h1 { color: #fff; font-size: clamp(24px, 3vw, 34px); }
+.ticket-hero-content p { color: rgba(255, 255, 255, 0.86); margin: 6px 0 0; }
+.ticket-card {
+  background: var(--surface-solid);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow-lg);
+  padding: 24px;
+  display: grid;
+  gap: 18px;
+  position: relative;
+  overflow: hidden;
+}
+.ticket-card::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 6px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+}
+.ticket-card-main { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; border-bottom: 2px dashed var(--line); padding-bottom: 18px; }
+.ticket-number-block { display: grid; gap: 4px; justify-items: start; }
+.ticket-card-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-weight: 600; display: block; }
+.ticket-number { font-family: var(--font-display); font-size: clamp(48px, 10vw, 76px); font-weight: 700; line-height: 1; color: var(--accent); }
+.ticket-card-business { display: grid; gap: 2px; align-content: center; text-align: right; }
+@media (max-width: 560px) { .ticket-card-business { text-align: left; } }
+.ticket-card-business strong { font-size: 20px; font-family: var(--font-display); }
+.ticket-card-position {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--line);
+  font-size: 16px;
+}
+.ticket-card-position strong { font-family: var(--font-display); }
+.ticket-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 18px; }
+.ticket-detail-grid > div { display: grid; gap: 2px; font-size: 14px; }
+.ticket-card-footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.privacy-note { font-size: 12px; border-top: 1px solid var(--line); padding-top: 12px; margin: 0; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }

@@ -1,3 +1,8 @@
+/**
+ * Decorative UI imagery from the project's `pics` folder.
+ * These images are used for interface design (hero backgrounds, feature cards,
+ * queue displays, empty states) — they are not photos of any listed business.
+ */
 export const IMAGES = {
   aurora: "/pics/aurora.jpg",
   barber: "/pics/barber.jpg",
@@ -19,6 +24,7 @@ const CATEGORY_IMAGES = {
   other: IMAGES.tickets,
 };
 
+/** Decorative illustration for a category (used on category art, never as a business photo). */
 export function categoryImage(slugOrName = "") {
   const key = String(slugOrName || "").toLowerCase();
   if (CATEGORY_IMAGES[key]) return CATEGORY_IMAGES[key];
@@ -28,12 +34,4 @@ export function categoryImage(slugOrName = "") {
   if (key.includes("professional")) return IMAGES.choosingPad;
   if (key.includes("food") || key.includes("hospitality")) return IMAGES.patientQueue;
   return IMAGES.tickets;
-}
-
-export function businessImage(name = "", categoryName = "") {
-  const n = String(name || "").toLowerCase();
-  if (n.includes("barber") || n.includes("wexa")) return IMAGES.barber;
-  if (n.includes("clinic") || n.includes("hospital") || n.includes("dental") || n.includes("medical")) return IMAGES.hospital;
-  if (n.includes("aurora") || n.includes("beauty") || n.includes("salon") || n.includes("spa")) return IMAGES.aurora;
-  return categoryImage(categoryName);
 }

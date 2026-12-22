@@ -69,6 +69,7 @@ export async function resetDatabase(prisma: PrismaService): Promise<void> {
   assertTestDatabase();
   await prisma.$executeRawUnsafe(
     'TRUNCATE TABLE "refresh_tokens", "one_time_tokens", "audit_logs", "idempotency_keys", ' +
+      '"queue_ticket_history", "queue_tickets", ' +
       '"appointment_history", "appointment_resources", "notification_outbox", "booking_idempotency_keys", "appointments", ' +
       '"resource_service_branches", "resources", "staff_time_off", "staff_breaks", "staff_working_hours", ' +
       '"staff_services", "staff_branches", "staff_profiles", "service_branches", "services", ' +

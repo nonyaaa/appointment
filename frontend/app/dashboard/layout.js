@@ -230,6 +230,14 @@ export default function DashboardLayout({ children }) {
         {error && <p className="error" role="alert">{error}</p>}
         {bizLoading ? (
           <p className="muted">Loading workspace...</p>
+        ) : businesses.length === 0 && error ? (
+          <section className="panel" style={{ maxWidth: 520 }}>
+            <div className="panel-head"><span className="step">Workspace</span><h2>Could not load your businesses</h2></div>
+            <p className="muted">Your session may have expired. Refresh to try again.</p>
+            <div className="actions">
+              <button className="btn" onClick={loadBusinesses}>Try again</button>
+            </div>
+          </section>
         ) : businesses.length === 0 ? (
           <CreateBusiness onCreated={loadBusinesses} />
         ) : businessId ? (

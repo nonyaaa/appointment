@@ -44,26 +44,42 @@ async function parseResponse(res) {
   return data;
 }
 
-async function refreshSession() {
-  if (!csrfToken) return false;
-  try {
-    const res = await fetch(BASE + "/auth/refresh", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-      cache: "no-store",
-    });
-    const data = await parseResponse(res);
-    if (!res.ok) {
+let refreshInFlight = null;
+
+function runRefresh() {
+  if (!csrfToken) return Promise.resolve(false);
+  return (async () => {
+    try {
+      const res = await fetch(BASE + "/auth/refresh", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        cache: "no-store",
+      });
+      const data = await parseResponse(res);
+      if (!res.ok) {
+        clearSession();
+        return false;
+      }
+      setSession(data);
+      return true;
+    } catch {
       clearSession();
       return false;
     }
-    setSession(data);
-    return true;
-  } catch {
-    clearSession();
-    return false;
+  })();
+}
+
+// One refresh request at a time. The backend rotates the refresh token and
+// treats a reused token as a stolen session, so two parallel refreshes (for
+// example React Strict Mode running effects twice) would revoke the session.
+async function refreshSession() {
+  if (!refreshInFlight) {
+    refreshInFlight = runRefresh().finally(() => {
+      refreshInFlight = null;
+    });
   }
+  return refreshInFlight;
 }
 
 async function request(path, options = {}) {
@@ -86,7 +102,7 @@ async function request(path, options = {}) {
 
   const data = await parseResponse(res);
 
-  if (res.status === 401 && !options._retry && path !== "/auth/refresh" && accessToken) {
+  if (res.status === 401 && !options._retry && path !== "/auth/refresh") {
     const refreshed = await refreshSession();
     if (refreshed) {
       return request(path, { ...options, _retry: true });

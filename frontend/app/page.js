@@ -10,7 +10,7 @@ import {
   getSession,
   toISODate,
 } from "../lib/api";
-import { businessImage, categoryImage, IMAGES } from "../lib/images";
+import { IMAGES } from "../lib/images";
 
 const DAYS_AHEAD = 14;
 
@@ -224,7 +224,6 @@ export default function BookingPage() {
     { label: "Details", done: false },
   ];
   const activeStep = !selectedBranch ? 0 : !serviceId ? 1 : !selectedSlot ? 2 : 3;
-  const businessCover = selectedBusiness ? businessImage(selectedBusiness.name, selectedBusiness.categoryName) : IMAGES.aurora;
 
   if (confirmed) {
     return (
@@ -257,7 +256,7 @@ export default function BookingPage() {
   if (selectedBusiness) {
     return (
       <main className="wrap">
-        <div className="biz-banner" style={{ backgroundImage: `url(${businessCover})` }}>
+        <div className="biz-banner biz-banner-plain">
           <button className="btn ghost small banner-back" onClick={backToCompanies}>← Back to companies</button>
           <div className="biz-banner-text">
             <span className="badge">{selectedCategory?.name || selectedBusiness.categoryName || "Company"}</span>
@@ -547,13 +546,13 @@ export default function BookingPage() {
               <button
                 key={o.id}
                 type="button"
-                className="org-card org-card-photo"
+                className={`org-card org-card-design cat-${(o.categoryName || "other").toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
                 onClick={() => { setSelectedBusiness(o); setSelectedBranch(null); setServiceId(null); setDate(null); reset(); }}
               >
-                <span
-                  className="org-cover"
-                  style={{ backgroundImage: `url(${businessImage(o.name, o.categoryName)})` }}
-                />
+                <span className="org-cover-design">
+                  <span className="org-monogram" aria-hidden="true">{o.name.trim().charAt(0).toUpperCase()}</span>
+                  <span className="org-design-pill">{o.categoryName || "Service business"}</span>
+                </span>
                 <span className="org-body">
                   <span className="org-name">{o.name}</span>
                   <span className="muted">{o.categoryName || "Company"}</span>
@@ -565,18 +564,24 @@ export default function BookingPage() {
           </div>
         </section>
 
-        <section className="gallery-strip">
-          <div className="gallery-item">
-            <div className="gallery-img" style={{ backgroundImage: `url(${IMAGES.barber})` }} />
-            <div className="gallery-caption"><strong>WEXA Barbershop</strong><span className="muted">Fades, beard trims and hot towel shaves</span></div>
+        <section>
+          <div className="section-head">
+            <span className="step">Made for every service business</span>
+            <h2>One booking flow, many kinds of visits</h2>
           </div>
-          <div className="gallery-item">
-            <div className="gallery-img" style={{ backgroundImage: `url(${IMAGES.hospital})` }} />
-            <div className="gallery-caption"><strong>City Care Clinic</strong><span className="muted">Consultations, dental care and physiotherapy</span></div>
-          </div>
-          <div className="gallery-item">
-            <div className="gallery-img" style={{ backgroundImage: `url(${categoryImage("beauty-wellness")})` }} />
-            <div className="gallery-caption"><strong>Aurora Beauty Studio</strong><span className="muted">Hair, colour and massage appointments</span></div>
+          <div className="gallery-strip">
+            <div className="gallery-item">
+              <div className="gallery-img" style={{ backgroundImage: `url(${IMAGES.barber})` }} />
+              <div className="gallery-caption"><strong>Barbershops &amp; salons</strong><span className="muted">Cuts, colour, grooming and styling</span></div>
+            </div>
+            <div className="gallery-item">
+              <div className="gallery-img" style={{ backgroundImage: `url(${IMAGES.hospital})` }} />
+              <div className="gallery-caption"><strong>Clinics &amp; practices</strong><span className="muted">Consultations, check-ups and therapy</span></div>
+            </div>
+            <div className="gallery-item">
+              <div className="gallery-img" style={{ backgroundImage: `url(${IMAGES.aurora})` }} />
+              <div className="gallery-caption"><strong>Spas &amp; wellness</strong><span className="muted">Massage, nails and self-care visits</span></div>
+            </div>
           </div>
         </section>
       </div>

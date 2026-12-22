@@ -4,11 +4,23 @@ import { AuditService } from '../audit/audit.service.js';
 import { ApiError } from '../common/errors/api-error.js';
 import { generateOpaqueToken, sha256Hex } from '../common/crypto/tokens.js';
 import type { RequestMeta } from '../common/http/request-context.js';
-import { Prisma, type QueueTicket } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { QueueTicketStatus } from '../generated/prisma/enums.js';
-import type { CreateQueueTicketDto, UpdateQueueTicketStatusDto } from './dto/queue.dto.js';
+import type { CreateQueueTicketDto } from './dto/queue.dto.js';
 
 const GUEST_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+/** Used when a ticket has no service (or the service has no duration). */
+const DEFAULT_SERVICE_MINUTES = 15;
+const ESTIMATE_NOTE =
+  'This is an estimate only, not a guarantee. It uses the customers ahead of you and the duration of their services.';
+
+export interface QueueEstimate {
+  position: number | null;
+  customersAhead: number | null;
+  averageServiceMinutes: number;
+  estimatedWaitMinutes: number | null;
+  estimateNote: string;
+}
 
 @Injectable()
 export class QueuesService {
@@ -19,33 +31,41 @@ export class QueuesService {
     businessId: string,
     dto: CreateQueueTicketDto,
     meta: RequestMeta,
-  ): Promise<{ ticket: QueueTicketResponse }> {
-    const branch = await this.prisma.branch.findFirst({ where: { id: dto.branchId, businessId }, select: { id: true, isActive: true } });
-    if (!branch) throw new ApiError(404, 'BRANCH_NOT_FOUND', 'Branch not found.');
-    if (!branch.isActive) throw new ApiError(422, 'BRANCH_INACTIVE', 'The selected branch is inactive.');
+  ): Promise<{
+    ticket: QueueTicketResponse;
+    managementToken: string;
+    managementTokenExpiresAt: Date;
+    position: number;
+    estimatedWaitMinutes: number;
+    estimateBasis: { customersAhead: number; averageServiceMinutes: number };
+    estimateNote: string;
+  }> {
+    const branch = await this.requireBranch(businessId, dto.branchId);
 
     if (dto.serviceId) {
-      const sb = await this.prisma.serviceBranch.findFirst({ where: { businessId, branchId: dto.branchId, serviceId: dto.serviceId }, select: { id: true } });
+      const sb = await this.prisma.serviceBranch.findFirst({
+        where: { businessId, branchId: dto.branchId, serviceId: dto.serviceId },
+        select: { id: true },
+      });
       if (!sb) throw new ApiError(422, 'SERVICE_NOT_ASSIGNED_TO_BRANCH', 'The selected service is not offered at this branch.');
     }
     if (dto.staffId) {
-      const sb = await this.prisma.staffBranch.findFirst({ where: { businessId, staffId: dto.staffId, branchId: dto.branchId }, select: { id: true } });
+      const sb = await this.prisma.staffBranch.findFirst({
+        where: { businessId, staffId: dto.staffId, branchId: dto.branchId },
+        select: { id: true },
+      });
       if (!sb) throw new ApiError(422, 'STAFF_NOT_ASSIGNED_TO_BRANCH', 'The staff member is not assigned to this branch.');
     }
 
-    const service = dto.serviceId
-      ? await this.prisma.service.findFirst({ where: { id: dto.serviceId, businessId }, select: { durationMinutes: true, name: true } })
-      : null;
+    // Ticket numbers are unique per branch for all time (not per day), so the
+    // counter must not reset at midnight. A transaction-scoped advisory lock
+    // serialises concurrent creations on the same branch.
+    const lockKey = `queue:${businessId}:${dto.branchId}`;
+    const created = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
 
-    let attempt = 0;
-    while (true) {
-      try {
-        const result = await this.prisma.$transaction(async (tx) => {
-      // next ticket number for the branch today
-      const todayStart = new Date();
-      todayStart.setUTCHours(0, 0, 0, 0);
       const last = await tx.queueTicket.findFirst({
-        where: { businessId, branchId: dto.branchId, createdAt: { gte: todayStart } },
+        where: { businessId, branchId: dto.branchId },
         orderBy: { ticketNumber: 'desc' },
         select: { ticketNumber: true },
       });
@@ -79,7 +99,7 @@ export class QueuesService {
           event: 'CREATED',
           toStatus: 'WAITING',
           actorType: 'BUSINESS_MEMBER',
-          actorUserId: actorUserId,
+          actorUserId,
           metadata: { ticketNumber },
         },
       });
@@ -96,15 +116,20 @@ export class QueuesService {
 
       return { ticket, managementToken, managementTokenExpiresAt };
     });
-        return result as any;
-      } catch (err: any) {
-        if (err?.code === 'P2002' && attempt < 5) {
-          attempt += 1;
-          continue;
-        }
-        throw err;
-      }
-    }
+
+    const estimate = await this.estimateForTicket(created.ticket, branch.id, created.ticket.id);
+    return {
+      ticket: this.toResponse(created.ticket),
+      managementToken: created.managementToken,
+      managementTokenExpiresAt: created.managementTokenExpiresAt,
+      position: estimate.position ?? 0,
+      estimatedWaitMinutes: estimate.estimatedWaitMinutes ?? 0,
+      estimateBasis: {
+        customersAhead: estimate.customersAhead ?? 0,
+        averageServiceMinutes: estimate.averageServiceMinutes,
+      },
+      estimateNote: ESTIMATE_NOTE,
+    };
   }
 
   async list(businessId: string, query: { branchId?: string; status?: QueueTicketStatus; page?: number; limit?: number }) {
@@ -115,7 +140,7 @@ export class QueuesService {
     if (query.branchId) where.branchId = query.branchId;
     if (query.status) where.status = query.status;
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.queueTicket.findMany({ where, include: queueInclude, orderBy: [{ createdAt: 'asc' }], skip, take: limit }),
+      this.prisma.queueTicket.findMany({ where, include: queueInclude, orderBy: [{ createdAt: 'asc' }, { ticketNumber: 'asc' }], skip, take: limit }),
       this.prisma.queueTicket.count({ where }),
     ]);
     return {
@@ -133,111 +158,279 @@ export class QueuesService {
     return { ticket: this.toResponse(t) };
   }
 
-  async callNext(actorUserId: string, businessId: string, branchId: string, meta: RequestMeta) {
-    const next = await this.prisma.queueTicket.findFirst({
-      where: { businessId, branchId, status: 'WAITING' },
-      include: queueInclude,
-      orderBy: [{ createdAt: 'asc' }, { ticketNumber: 'asc' }],
+  async history(businessId: string, id: string) {
+    await this.getOne(businessId, id);
+    const rows = await this.prisma.queueTicketHistory.findMany({
+      where: { businessId, queueTicketId: id },
+      orderBy: { createdAt: 'asc' },
     });
-    if (!next) throw new ApiError(409, 'QUEUE_EMPTY', 'No waiting tickets.');
-    return this.transition(actorUserId, businessId, next.id, 'CALLED', 'CALLED', meta, { calledAt: new Date() });
+    return {
+      history: rows.map((h) => ({
+        id: h.id,
+        event: h.event,
+        fromStatus: h.fromStatus,
+        toStatus: h.toStatus,
+        actorType: h.actorType,
+        actorUserId: h.actorUserId,
+        metadata: h.metadata,
+        createdAt: h.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async callNext(actorUserId: string, businessId: string, branchId: string, meta: RequestMeta) {
+    await this.requireBranch(businessId, branchId);
+    const lockKey = `queue:${businessId}:${branchId}`;
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      const next = await tx.queueTicket.findFirst({
+        where: { businessId, branchId, status: 'WAITING' },
+        include: queueInclude,
+        orderBy: [{ createdAt: 'asc' }, { ticketNumber: 'asc' }],
+      });
+      if (!next) throw new ApiError(409, 'QUEUE_EMPTY', 'No waiting tickets.');
+      const calledAt = new Date();
+      const updated = await tx.queueTicket.updateMany({
+        where: { id: next.id, businessId, status: 'WAITING' },
+        data: { status: 'CALLED', calledAt },
+      });
+      if (updated.count === 0) {
+        throw new ApiError(409, 'CONCURRENT_UPDATE', 'The queue changed while calling the next ticket. Try again.');
+      }
+      await tx.queueTicketHistory.create({
+        data: {
+          businessId,
+          queueTicketId: next.id,
+          event: 'CALLED',
+          fromStatus: 'WAITING',
+          toStatus: 'CALLED',
+          actorType: 'BUSINESS_MEMBER',
+          actorUserId,
+          metadata: { calledAt: calledAt.toISOString() },
+        },
+      });
+      await this.audit.record(tx, {
+        businessId,
+        actorUserId,
+        action: 'queue.ticket_called',
+        entityType: 'queue_ticket',
+        entityId: next.id,
+        metadata: { from: 'WAITING', to: 'CALLED', ticketNumber: next.ticketNumber },
+        ...meta,
+      });
+      const ticket = await tx.queueTicket.findFirstOrThrow({ where: { id: next.id }, include: queueInclude });
+      return { ticket: this.toResponse(ticket) };
+    });
   }
 
   async startServing(actorUserId: string, businessId: string, id: string, meta: RequestMeta) {
-    const t = await this.getTicketOrThrow(businessId, id);
-    if (t.status !== 'CALLED' && t.status !== 'WAITING') {
-      throw new ApiError(409, 'INVALID_STATUS_TRANSITION', `Ticket ${t.status} cannot be started.`);
-    }
-    return this.transition(actorUserId, businessId, id, 'SERVING', 'STARTED', meta, { startedAt: new Date() }, t.status as any);
+    return this.transition(actorUserId, businessId, id, 'SERVING', 'STARTED', meta, { startedAt: new Date() }, ['CALLED', 'WAITING']);
   }
 
   async complete(actorUserId: string, businessId: string, id: string, meta: RequestMeta) {
-    const t = await this.getTicketOrThrow(businessId, id);
-    if (t.status !== 'SERVING' && t.status !== 'CALLED') {
-      throw new ApiError(409, 'INVALID_STATUS_TRANSITION', `Ticket ${t.status} cannot be completed.`);
-    }
-    return this.transition(actorUserId, businessId, id, 'COMPLETED', 'COMPLETED', meta, { completedAt: new Date() }, t.status as any);
+    return this.transition(actorUserId, businessId, id, 'COMPLETED', 'COMPLETED', meta, { completedAt: new Date() }, ['SERVING', 'CALLED']);
   }
 
   async skip(actorUserId: string, businessId: string, id: string, meta: RequestMeta) {
-    const t = await this.getTicketOrThrow(businessId, id);
-    if (t.status !== 'WAITING' && t.status !== 'CALLED') {
-      throw new ApiError(409, 'INVALID_STATUS_TRANSITION', `Ticket ${t.status} cannot be skipped.`);
-    }
-    return this.transition(actorUserId, businessId, id, 'SKIPPED', 'SKIPPED', meta, { skippedAt: new Date() }, t.status as any);
+    return this.transition(actorUserId, businessId, id, 'SKIPPED', 'SKIPPED', meta, { skippedAt: new Date() }, ['WAITING', 'CALLED']);
   }
 
   async reopen(actorUserId: string, businessId: string, id: string, meta: RequestMeta) {
-    const t = await this.getTicketOrThrow(businessId, id);
-    if (t.status !== 'SKIPPED') {
-      throw new ApiError(409, 'INVALID_STATUS_TRANSITION', `Ticket ${t.status} cannot be reopened.`);
-    }
-    return this.transition(actorUserId, businessId, id, 'WAITING', 'REOPENED', meta, {}, t.status as any);
+    return this.transition(actorUserId, businessId, id, 'WAITING', 'REOPENED', meta, {}, ['SKIPPED']);
   }
 
   async cancel(actorUserId: string, businessId: string, id: string, reason: string | null, meta: RequestMeta) {
-    const t = await this.getTicketOrThrow(businessId, id);
-    if (t.status === 'COMPLETED' || t.status === 'CANCELLED') {
-      throw new ApiError(409, 'INVALID_STATUS_TRANSITION', `Ticket ${t.status} cannot be cancelled.`);
-    }
-    return this.transition(actorUserId, businessId, id, 'CANCELLED', 'CANCELLED', meta, { cancelledAt: new Date(), cancellationReason: reason }, t.status as any);
+    return this.transition(
+      actorUserId,
+      businessId,
+      id,
+      'CANCELLED',
+      'CANCELLED',
+      meta,
+      { cancelledAt: new Date(), cancellationReason: reason },
+      ['WAITING', 'CALLED', 'SERVING', 'SKIPPED'],
+    );
   }
 
   async getForGuest(reference: string, rawToken: string | undefined) {
     const token = this.requireToken(rawToken);
     const hash = sha256Hex(token);
     const t = await this.prisma.queueTicket.findFirst({ where: { managementTokenHash: hash }, include: queueInclude });
-    if (!t || t.managementTokenExpiresAt && t.managementTokenExpiresAt < new Date()) {
+    if (!t || (t.managementTokenExpiresAt && t.managementTokenExpiresAt < new Date())) {
       throw new ApiError(404, 'QUEUE_TICKET_NOT_FOUND', 'Queue ticket not found.');
     }
-    // verify reference matches ticket number
-    const position = await this.position(t);
-    t.estimatedWaitMinutes = position * 15;
-    return { ticket: this.toResponse(t), position, estimatedWaitMinutes: t.estimatedWaitMinutes };
+    if (!this.referenceMatches(reference, t.id, t.ticketNumber)) {
+      throw new ApiError(404, 'QUEUE_TICKET_NOT_FOUND', 'Queue ticket not found.');
+    }
+    const estimate = await this.estimateForTicket(t, t.branchId, t.id);
+    return {
+      ticket: this.toResponse(t),
+      position: estimate.position,
+      estimatedWaitMinutes: estimate.estimatedWaitMinutes,
+      estimateBasis: {
+        customersAhead: estimate.customersAhead,
+        averageServiceMinutes: estimate.averageServiceMinutes,
+      },
+      estimateNote: ESTIMATE_NOTE,
+    };
   }
 
   async overview(businessId: string, branchId: string) {
+    await this.requireBranch(businessId, branchId);
     const waiting = await this.prisma.queueTicket.findMany({
       where: { businessId, branchId, status: 'WAITING' },
       include: queueInclude,
-      orderBy: [{ createdAt: 'asc' }],
+      orderBy: [{ createdAt: 'asc' }, { ticketNumber: 'asc' }],
     });
     const serving = await this.prisma.queueTicket.findMany({
       where: { businessId, branchId, status: { in: ['CALLED', 'SERVING'] } },
       include: queueInclude,
       orderBy: [{ updatedAt: 'desc' }],
     });
-    const avgService = 15; // minutes, simple
+    const active = [...waiting, ...serving];
+    const averageServiceMinutes = this.averageServiceMinutes(active);
+
+    let aheadMinutes = 0;
+    const waitingWithEstimates = waiting.map((t, index) => {
+      const position = index + 1;
+      const customersAhead = index;
+      const estimatedWaitMinutes = aheadMinutes;
+      aheadMinutes += this.serviceMinutes(t);
+      return {
+        ...this.toResponse(t),
+        position,
+        estimatedWaitMinutes,
+        estimateBasis: { customersAhead, averageServiceMinutes },
+      };
+    });
+
     return {
       branchId,
       waitingCount: waiting.length,
       servingCount: serving.length,
-      waiting: waiting.map((t, i) => ({ ...this.toResponse(t), position: i + 1, estimatedWaitMinutes: (i + 1) * avgService })),
-      serving: serving.map((t) => this.toResponse(t)),
+      averageServiceMinutes,
+      estimateNote: ESTIMATE_NOTE,
+      waiting: waitingWithEstimates,
+      serving: serving.map((t) => ({ ...this.toResponse(t), position: 0, estimatedWaitMinutes: 0 })),
     };
   }
 
-  private async getTicketOrThrow(businessId: string, id: string) {
-    const t = await this.prisma.queueTicket.findFirst({ where: { id, businessId }, include: queueInclude });
-    if (!t) throw new ApiError(404, 'QUEUE_TICKET_NOT_FOUND', 'Queue ticket not found.');
-    return t;
+  private async requireBranch(businessId: string, branchId: string) {
+    const branch = await this.prisma.branch.findFirst({
+      where: { id: branchId, businessId },
+      select: { id: true, isActive: true },
+    });
+    if (!branch) throw new ApiError(404, 'BRANCH_NOT_FOUND', 'Branch not found.');
+    return branch;
   }
 
-  private async transition(actorUserId: string, businessId: string, id: string, toStatus: QueueTicketStatus, event: any, meta: RequestMeta, data: any, fromStatus?: QueueTicketStatus) {
-    const updated = await this.prisma.$transaction(async (tx) => {
+  private referenceMatches(reference: string, ticketId: string, ticketNumber: number): boolean {
+    const normalized = String(reference || '').trim().toLowerCase();
+    if (!normalized) return false;
+    return (
+      normalized === ticketId.toLowerCase() ||
+      normalized === String(ticketNumber) ||
+      normalized === `t-${ticketNumber}` ||
+      normalized === `ticket-${ticketNumber}`
+    );
+  }
+
+  /** Duration used for one ticket in an estimate (falls back to the default). */
+  private serviceMinutes(ticket: { service?: { durationMinutes?: number | null } | null }): number {
+    const duration = ticket.service?.durationMinutes;
+    return typeof duration === 'number' && duration > 0 ? duration : DEFAULT_SERVICE_MINUTES;
+  }
+
+  private averageServiceMinutes(tickets: Array<{ service?: { durationMinutes?: number | null } | null }>): number {
+    if (tickets.length === 0) return DEFAULT_SERVICE_MINUTES;
+    const total = tickets.reduce((sum, t) => sum + this.serviceMinutes(t), 0);
+    return Math.round(total / tickets.length);
+  }
+
+  /**
+   * Position and wait estimate for one ticket:
+   * - WAITING: position = place in the FIFO waiting list; wait = sum of the
+   *   service durations of the waiting customers ahead (default 15 min each).
+   * - CALLED / SERVING: position 0 and wait 0 (it is the customer's turn).
+   * - Any other status: no position and no wait.
+   */
+  private async estimateForTicket(
+    ticket: { businessId: string; branchId: string; status: string; id?: string },
+    branchId: string,
+    ticketId?: string,
+  ): Promise<QueueEstimate> {
+    const waiting = await this.prisma.queueTicket.findMany({
+      where: { businessId: ticket.businessId, branchId, status: 'WAITING' },
+      include: queueInclude,
+      orderBy: [{ createdAt: 'asc' }, { ticketNumber: 'asc' }],
+    });
+    const current = ticketId
+      ? waiting.find((w) => w.id === ticketId)
+      : waiting.find((w) => !ticket.id || w.id === ticket.id);
+    const averageServiceMinutes = this.averageServiceMinutes(waiting);
+    if (ticket.status === 'WAITING' && current) {
+      const index = waiting.findIndex((w) => w.id === current.id);
+      const ahead = waiting.slice(0, index);
+      const estimatedWaitMinutes = ahead.reduce((sum, w) => sum + this.serviceMinutes(w), 0);
+      return {
+        position: index + 1,
+        customersAhead: index,
+        averageServiceMinutes,
+        estimatedWaitMinutes,
+        estimateNote: ESTIMATE_NOTE,
+      };
+    }
+    if (ticket.status === 'CALLED' || ticket.status === 'SERVING') {
+      return {
+        position: 0,
+        customersAhead: 0,
+        averageServiceMinutes,
+        estimatedWaitMinutes: 0,
+        estimateNote: ESTIMATE_NOTE,
+      };
+    }
+    return {
+      position: null,
+      customersAhead: null,
+      averageServiceMinutes,
+      estimatedWaitMinutes: null,
+      estimateNote: ESTIMATE_NOTE,
+    };
+  }
+
+  private async transition(
+    actorUserId: string,
+    businessId: string,
+    id: string,
+    toStatus: QueueTicketStatus,
+    event: 'STARTED' | 'COMPLETED' | 'SKIPPED' | 'REOPENED' | 'CANCELLED',
+    meta: RequestMeta,
+    data: Prisma.QueueTicketUpdateManyMutationInput,
+    allowedFrom: QueueTicketStatus[],
+  ) {
+    return this.prisma.$transaction(async (tx) => {
       const existing = await tx.queueTicket.findFirst({ where: { id, businessId }, include: queueInclude });
       if (!existing) throw new ApiError(404, 'QUEUE_TICKET_NOT_FOUND', 'Queue ticket not found.');
-      const ticket = await tx.queueTicket.update({ where: { id }, data: { status: toStatus, ...data }, include: queueInclude });
+      if (!allowedFrom.includes(existing.status)) {
+        throw new ApiError(409, 'INVALID_STATUS_TRANSITION', `Ticket ${existing.status} cannot be changed to ${toStatus}.`);
+      }
+      const updated = await tx.queueTicket.updateMany({
+        where: { id, businessId, status: existing.status },
+        data: { status: toStatus, ...data },
+      });
+      if (updated.count === 0) {
+        throw new ApiError(409, 'CONCURRENT_UPDATE', 'Ticket changed by another request. Refresh and try again.');
+      }
       await tx.queueTicketHistory.create({
         data: {
           businessId,
           queueTicketId: id,
           event,
-          fromStatus: fromStatus ?? (existing.status as any),
+          fromStatus: existing.status,
           toStatus,
           actorType: 'BUSINESS_MEMBER',
           actorUserId,
-          metadata: data,
+          metadata: JSON.parse(JSON.stringify(data)) as Prisma.InputJsonValue,
         },
       });
       await this.audit.record(tx, {
@@ -249,21 +442,14 @@ export class QueuesService {
         metadata: { from: existing.status, to: toStatus },
         ...meta,
       });
-      return ticket;
+      const ticket = await tx.queueTicket.findFirstOrThrow({ where: { id }, include: queueInclude });
+      return { ticket: this.toResponse(ticket) };
     });
-    return { ticket: this.toResponse(updated) };
   }
 
   private requireToken(rawToken: string | undefined): string {
     if (!rawToken) throw new ApiError(401, 'UNAUTHENTICATED', 'Management token required.');
     return rawToken;
-  }
-
-  private async position(ticket: any): Promise<number> {
-    const count = await this.prisma.queueTicket.count({
-      where: { businessId: ticket.businessId, branchId: ticket.branchId, status: 'WAITING', createdAt: { lt: ticket.createdAt } },
-    });
-    return count + 1;
   }
 
   private toResponse(t: any): QueueTicketResponse {
@@ -279,7 +465,7 @@ export class QueuesService {
       customerPhone: t.customerPhone,
       status: t.status,
       notes: t.notes,
-      estimatedWaitMinutes: t.estimatedWaitMinutes,
+      estimatedWaitMinutes: t.estimatedWaitMinutes ?? null,
       calledAt: t.calledAt ? t.calledAt.toISOString() : null,
       startedAt: t.startedAt ? t.startedAt.toISOString() : null,
       completedAt: t.completedAt ? t.completedAt.toISOString() : null,
@@ -288,7 +474,8 @@ export class QueuesService {
       cancellationReason: t.cancellationReason,
       createdAt: t.createdAt.toISOString(),
       updatedAt: t.updatedAt.toISOString(),
-      service: t.service ? { id: t.service.id, name: t.service.name } : null,
+      business: t.business ? { id: t.business.id, name: t.business.name } : null,
+      service: t.service ? { id: t.service.id, name: t.service.name, durationMinutes: t.service.durationMinutes ?? null } : null,
       staff: t.staff ? { id: t.staff.id, name: t.staff.name } : null,
       branch: t.branch ? { id: t.branch.id, name: t.branch.name, timezone: t.branch.timezone } : null,
     };
@@ -296,12 +483,13 @@ export class QueuesService {
 }
 
 const queueInclude = {
+  business: { select: { id: true, name: true } },
   service: { select: { id: true, name: true, durationMinutes: true } },
   staff: { select: { id: true, name: true } },
   branch: { select: { id: true, name: true, timezone: true } },
 };
 
-type QueueTicketResponse = {
+export type QueueTicketResponse = {
   id: string;
   businessId: string;
   branchId: string;
@@ -322,7 +510,8 @@ type QueueTicketResponse = {
   cancellationReason: string | null;
   createdAt: string;
   updatedAt: string;
-  service: { id: string; name: string } | null;
+  business: { id: string; name: string } | null;
+  service: { id: string; name: string; durationMinutes: number | null } | null;
   staff: { id: string; name: string } | null;
   branch: { id: string; name: string; timezone: string } | null;
 };

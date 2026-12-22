@@ -1,82 +1,189 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { api } from "../../../lib/api";
+import { IMAGES } from "../../../lib/images";
+
+const BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1";
+const ACTIVE_STATUSES = ["WAITING", "CALLED", "SERVING"];
+const POLL_MS = 15000;
+
+function statusLabel(status) {
+  return String(status || "").toLowerCase().replace(/_/g, " ");
+}
 
 export default function QueueTicketPage({ params }) {
   const searchParams = useSearchParams();
   const reference = params?.reference;
   const [token, setToken] = useState(searchParams.get("token") || "");
-  const [ticket, setTicket] = useState(null);
-  const [position, setPosition] = useState(null);
+  const [inputToken, setInputToken] = useState("");
+  const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState(null);
+  const timerRef = useRef(null);
 
-  async function load() {
-    if (!reference || !token) {
-      setError("Management token required.");
-      return;
-    }
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1"}/queue-tickets/guest/${reference}`,
-        { headers: { "X-Management-Token": token }, cache: "no-store" }
-      );
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error?.message || data?.message || "Unable to load ticket.");
-      setTicket(data.ticket);
-      setPosition(data.position);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const load = useCallback(
+    async (silent = false) => {
+      if (!reference || !token) {
+        setError("Management token required.");
+        return;
+      }
+      if (!silent) setLoading(true);
+      try {
+        const res = await fetch(`${BASE}/queue-tickets/guest/${encodeURIComponent(reference)}`, {
+          headers: { "X-Management-Token": token },
+          cache: "no-store",
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body?.error?.message || body?.message || "Unable to load ticket.");
+        setData(body);
+        setUpdatedAt(new Date());
+        setError("");
+      } catch (e) {
+        if (!silent) setError(e.message);
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [reference, token],
+  );
 
   useEffect(() => {
     if (token) load();
-    // eslint-disable-next-line
-  }, [token, reference]);
+  }, [token, load]);
+
+  useEffect(() => {
+    if (!token || !data) return undefined;
+    if (!ACTIVE_STATUSES.includes(data.ticket?.status)) return undefined;
+    timerRef.current = setInterval(() => load(true), POLL_MS);
+    return () => clearInterval(timerRef.current);
+  }, [token, data, load]);
+
+  const ticket = data?.ticket;
+  const position = data?.position;
+  const isWaiting = ticket?.status === "WAITING";
+  const isTurn = ticket?.status === "CALLED" || ticket?.status === "SERVING";
+
+  let positionText = "Closed";
+  if (isWaiting) positionText = position ? `Position ${position} in the queue` : "In the queue";
+  else if (isTurn) positionText = ticket.status === "SERVING" ? "You are being served now" : "It is your turn — please go to the desk";
+  else if (ticket?.status === "COMPLETED") positionText = "Service completed";
+  else if (ticket?.status === "SKIPPED") positionText = "You were skipped — please speak to staff";
+  else if (ticket?.status === "CANCELLED") positionText = "This ticket was cancelled";
 
   return (
-    <main className="wrap" style={{ maxWidth: 560, margin: "0 auto", padding: 24 }}>
-      <div style={{ textAlign: "center", marginBottom: 12 }}>
-        <img src="/pics/tickets.jpg" alt="Ticket" style={{ width: "100%", maxHeight: 160, objectFit: "cover", borderRadius: 12 }} />
+    <main className="wrap" style={{ maxWidth: 720 }}>
+      <div className="ticket-hero" style={{ backgroundImage: `url(${IMAGES.patientQueue})` }}>
+        <div className="ticket-hero-content">
+          <span className="badge">Queue ticket</span>
+          <h1>Your place in line</h1>
+          <p>Follow your queue number, status and estimated waiting time. This page updates by itself.</p>
+        </div>
       </div>
-      <h1>Your queue ticket</h1>
-      <p className="lede">Track your position and estimated wait time.</p>
 
       {!token && (
-        <div className="panel">
+        <section className="panel">
+          <div className="panel-head"><span className="step">Private access</span><h2>Enter your management token</h2></div>
           <div className="field">
-            <label>Management token</label>
-            <input value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste token" />
+            <label htmlFor="queue-token">Management token</label>
+            <input
+              id="queue-token"
+              value={inputToken}
+              onChange={(e) => setInputToken(e.target.value)}
+              placeholder="Paste the token from your confirmation"
+            />
           </div>
           <div className="actions">
-            <button className="btn" onClick={load}>Load ticket</button>
+            <button className="btn" type="button" onClick={() => setToken(inputToken.trim())} disabled={!inputToken.trim()}>
+              Show my ticket
+            </button>
           </div>
-        </div>
+        </section>
       )}
 
       {error && <p className="error" role="alert">{error}</p>}
-      {loading && <p className="muted">Loading...</p>}
+      {loading && !ticket && <p className="muted">Loading ticket...</p>}
 
       {ticket && (
-        <section className="panel" style={{ textAlign: "center" }}>
-          <div style={{ fontSize: 48, fontWeight: 800, color: "var(--accent)" }}>#{ticket.ticketNumber}</div>
-          <h2 style={{ margin: "8px 0" }}>{ticket.status}</h2>
-          <div style={{ display: "grid", gap: 8, textAlign: "left", marginTop: 16 }}>
-            <div><strong>Service:</strong> {ticket.service?.name || "—"}</div>
-            <div><strong>Branch:</strong> {ticket.branch?.name || "—"}</div>
-            <div><strong>Position in queue:</strong> {position ?? "—"}</div>
-            <div><strong>Estimated wait:</strong> {ticket.estimatedWaitMinutes != null ? `~${ticket.estimatedWaitMinutes} min (estimate)` : "— (estimate)"}</div>
-            <div><strong>Created:</strong> {new Date(ticket.createdAt).toLocaleString()}</div>
+        <section className="ticket-card">
+          <div className="ticket-card-main">
+            <div className="ticket-number-block">
+              <span className="ticket-card-label">Queue number</span>
+              <span className="ticket-number">#{ticket.ticketNumber}</span>
+              <span className={`badge ${statusLabel(ticket.status)}`}>{statusLabel(ticket.status)}</span>
+            </div>
+            <div className="ticket-card-business">
+              <span className="ticket-card-label">Business</span>
+              <strong>{ticket.business?.name || "—"}</strong>
+              <span className="muted">{ticket.branch?.name || "—"}</span>
+            </div>
           </div>
-          <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>
-            Estimates are not guarantees. Your personal information is not shared with other customers.
+
+          <div className="ticket-card-position">
+            <strong>{positionText}</strong>
+            {isWaiting && (
+              <span className="muted">
+                {data.estimateBasis?.customersAhead ?? 0} customer{(data.estimateBasis?.customersAhead ?? 0) === 1 ? "" : "s"} ahead of you
+              </span>
+            )}
+          </div>
+
+          <div className="ticket-detail-grid">
+            <div>
+              <span className="ticket-card-label">Service</span>
+              <strong>{ticket.service?.name || "Walk-in (no service selected)"}</strong>
+            </div>
+            <div>
+              <span className="ticket-card-label">Staff</span>
+              <strong>{ticket.staff?.name || "Any available staff"}</strong>
+            </div>
+            <div>
+              <span className="ticket-card-label">Estimated waiting time</span>
+              <strong>
+                {isWaiting && data.estimatedWaitMinutes != null
+                  ? `~${data.estimatedWaitMinutes} min (estimate)`
+                  : isTurn
+                    ? "It's your turn now"
+                    : "Not applicable"}
+              </strong>
+            </div>
+            <div>
+              <span className="ticket-card-label">Ticket status</span>
+              <strong style={{ textTransform: "capitalize" }}>{statusLabel(ticket.status)}</strong>
+            </div>
+            <div>
+              <span className="ticket-card-label">Ticket created</span>
+              <strong>{new Date(ticket.createdAt).toLocaleString()}</strong>
+            </div>
+            {ticket.calledAt && (
+              <div>
+                <span className="ticket-card-label">Called at</span>
+                <strong>{new Date(ticket.calledAt).toLocaleString()}</strong>
+              </div>
+            )}
+          </div>
+
+          <p className="estimate-note">
+            {data.estimateNote ||
+              "This is an estimate only, not a guarantee. It uses the customers ahead of you and the duration of their services."}
+            {isWaiting && data.estimateBasis
+              ? ` Average service time here: about ${data.estimateBasis.averageServiceMinutes} min.`
+              : ""}
+          </p>
+
+          <div className="ticket-card-footer">
+            <span className="muted" style={{ fontSize: 12 }}>
+              {updatedAt ? `Updated ${updatedAt.toLocaleTimeString()}` : ""}
+            </span>
+            <button className="btn ghost small" type="button" onClick={() => load()} disabled={loading}>
+              {loading ? "Refreshing..." : "Refresh now"}
+            </button>
+          </div>
+
+          <p className="muted privacy-note">
+            This page shows only your ticket. Other customers&apos; names and contact details are never shown.
+            Keep your private link safe.
           </p>
         </section>
       )}

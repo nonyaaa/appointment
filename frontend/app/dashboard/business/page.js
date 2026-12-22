@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useBusiness } from "../layout";
 import { api } from "../../../lib/api";
-import { businessImage } from "../../../lib/images";
 
 export default function BusinessPage() {
   const ctx = useBusiness();
@@ -62,7 +61,7 @@ export default function BusinessPage() {
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
-      <div className="page-hero" style={{ backgroundImage: `url(${businessImage(business?.name)})` }}>
+      <div className="page-hero" style={{ backgroundImage: "url(/pics/choosing-pad.jpg)" }}>
         <div>
           <span className="badge">{business?.isPublished ? "Published" : "Draft"}</span>
           <h1>{business?.name || "Business profile"}</h1>

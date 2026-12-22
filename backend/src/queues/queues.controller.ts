@@ -46,6 +46,15 @@ export class QueuesController {
     return this.queues.getOne(businessId, id);
   }
 
+  @Get('tickets/:id/history')
+  @ApiOperation({ summary: 'Get the lifecycle history of a queue ticket.' })
+  history(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.queues.history(businessId, id);
+  }
+
   @Post('tickets')
   @BusinessRoles(BusinessRole.OWNER, BusinessRole.MANAGER, BusinessRole.RECEPTIONIST)
   @ApiOperation({ summary: 'Create a walk-in queue ticket.' })
@@ -62,7 +71,7 @@ export class QueuesController {
   @ApiOperation({ summary: 'Queue overview for a branch.' })
   overview(
     @Param('businessId', ParseUUIDPipe) businessId: string,
-    @Query('branchId') branchId: string,
+    @Query('branchId', ParseUUIDPipe) branchId: string,
   ) {
     return this.queues.overview(businessId, branchId);
   }
@@ -73,7 +82,7 @@ export class QueuesController {
   callNext(
     @CurrentUser() user: AuthenticatedUser,
     @Param('businessId', ParseUUIDPipe) businessId: string,
-    @Query('branchId') branchId: string,
+    @Query('branchId', ParseUUIDPipe) branchId: string,
     @Req() request: RequestWithContext,
   ) {
     return this.queues.callNext(user.id, businessId, branchId, extractRequestMeta(request));
