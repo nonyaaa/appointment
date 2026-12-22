@@ -1,5 +1,6 @@
 import type { Request } from 'express';
 import type { BusinessRole } from '../../generated/prisma/enums.js';
+import type { PlatformRole, PlatformPermission } from '../../generated/prisma/enums.js';
 
 export interface AuthenticatedUser {
   id: string;
@@ -14,10 +15,17 @@ export interface BusinessMembershipContext {
 }
 
 /** Express request plus the per-request context set by middleware and guards. */
+export interface PlatformAdminContext {
+  userId: string;
+  role: PlatformRole;
+  permissions: PlatformPermission[];
+}
+
 export interface RequestWithContext extends Request {
   requestId: string;
   user?: AuthenticatedUser;
   membership?: BusinessMembershipContext;
+  platformAdmin?: PlatformAdminContext;
 }
 
 export interface RequestMeta {

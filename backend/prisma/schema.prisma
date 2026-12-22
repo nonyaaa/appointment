@@ -18,6 +18,21 @@ enum BusinessRole {
   EMPLOYEE
 }
 
+enum PlatformRole {
+  NONE
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum PlatformPermission {
+  OVERVIEW_READ
+  BUSINESSES_READ
+  BUSINESSES_MANAGE
+  USERS_READ
+  USERS_MANAGE
+  AUDIT_READ
+}
+
 enum BookingConfirmationMode {
   AUTO_CONFIRM
   MANUAL_APPROVAL
@@ -107,11 +122,16 @@ model User {
   passwordHash    String    @map("password_hash") @db.VarChar(255)
   name            String?   @db.VarChar(120)
   phone           String?   @db.VarChar(32)
-  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  emailVerifiedAt    DateTime?    @map("email_verified_at") @db.Timestamptz(3)
+  platformRole       PlatformRole @default(NONE) @map("platform_role")
+  suspendedAt        DateTime?    @map("suspended_at") @db.Timestamptz(3)
+  suspendedReason    String?      @map("suspended_reason") @db.VarChar(500)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  refreshTokens      RefreshToken[]
+  refreshTokens       RefreshToken[]
+  platformPermissions PlatformAdminPermission[]
+  platformAuditActors PlatformAuditLog[] @relation("PlatformAuditActor")
   oneTimeTokens      OneTimeToken[]
   memberships        BusinessMember[]
   invitationsSent    BusinessInvitation[] @relation("BusinessInvitationInviter")
@@ -192,6 +212,8 @@ model Business {
   emailNotificationsEnabled Boolean                 @default(true) @map("email_notifications_enabled")
   appointmentReminderMinutes Int                     @default(1440) @map("appointment_reminder_minutes")
   publishedAt             DateTime?               @map("published_at") @db.Timestamptz(3)
+  suspendedAt             DateTime?               @map("suspended_at") @db.Timestamptz(3)
+  suspendedReason         String?                 @map("suspended_reason") @db.VarChar(500)
   createdByUserId         String                  @map("created_by_user_id") @db.Uuid
   createdAt               DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -690,6 +712,38 @@ model AuditLog {
   @@index([businessId, entityType, entityId])
   @@index([actorUserId])
   @@map("audit_logs")
+}
+
+model PlatformAdminPermission {
+  userId      String             @map("user_id") @db.Uuid
+  permission  PlatformPermission
+  grantedAt   DateTime           @default(now()) @map("granted_at") @db.Timestamptz(3)
+  grantedByUserId String?        @map("granted_by_user_id") @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, permission])
+  @@map("platform_admin_permissions")
+}
+
+model PlatformAuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String   @db.VarChar(80)
+  entityType  String   @map("entity_type") @db.VarChar(80)
+  entityId    String?  @map("entity_id") @db.Uuid
+  metadata    Json?    @db.JsonB
+  ipAddress   String?  @map("ip_address") @db.VarChar(64)
+  userAgent   String?  @map("user_agent") @db.VarChar(512)
+  requestId   String?  @map("request_id") @db.VarChar(128)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor User? @relation("PlatformAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+  @@index([actorUserId])
+  @@map("platform_audit_logs")
 }
 
 model IdempotencyKey {

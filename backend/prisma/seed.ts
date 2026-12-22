@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { argon2id, hash } from 'argon2';
 import { PrismaClient } from '../src/generated/prisma/client.js';
-import { BusinessRole } from '../src/generated/prisma/enums.js';
+import { BusinessRole, PlatformRole, PlatformPermission } from '../src/generated/prisma/enums.js';
 
 const CATEGORIES = [
   { name: 'Beauty & Wellness', slug: 'beauty-wellness' },
@@ -58,6 +58,38 @@ async function main(): Promise<void> {
       });
     }
     console.log(`Seeded ${CATEGORIES.length} categories.`);
+
+    // Platform administrator account (separate from business owners).
+    const platformEmail = (process.env.SEED_PLATFORM_ADMIN_EMAIL?.trim().toLowerCase() || 'platform-admin@qfromhome.com');
+    const platformPassword = process.env.SEED_PLATFORM_ADMIN_PASSWORD || 'platform-admin-123';
+    if (platformPassword.length < 8) {
+      throw new Error('SEED_PLATFORM_ADMIN_PASSWORD must be at least 8 characters long.');
+    }
+    const platformHash = await hash(platformPassword, {
+      type: argon2id,
+      memoryCost: readArgon2Int('ARGON2_MEMORY_COST', 19456),
+      timeCost: readArgon2Int('ARGON2_TIME_COST', 2),
+      parallelism: readArgon2Int('ARGON2_PARALLELISM', 1),
+    });
+    const platformAdmin = await prisma.user.upsert({
+      where: { email: platformEmail },
+      update: { platformRole: PlatformRole.SUPER_ADMIN },
+      create: {
+        email: platformEmail,
+        passwordHash: platformHash,
+        name: 'Platform Administrator',
+        emailVerifiedAt: new Date(),
+        platformRole: PlatformRole.SUPER_ADMIN,
+      },
+    });
+    for (const permission of Object.values(PlatformPermission)) {
+      await prisma.platformAdminPermission.upsert({
+        where: { userId_permission: { userId: platformAdmin.id, permission } },
+        update: {},
+        create: { userId: platformAdmin.id, permission },
+      });
+    }
+    console.log(`Platform admin ready: ${platformEmail} (password not printed).`);
 
     const ownerEmail = process.env.SEED_OWNER_EMAIL?.trim().toLowerCase();
     const ownerPassword = process.env.SEED_OWNER_PASSWORD;
