@@ -50,10 +50,10 @@ export default function RootLayout({ children }) {
               <Link href="/">Home</Link>
               <Link href="/#browse">Book it</Link>
               <Link href="/admin">Staff</Link>
-              <Link href="/dashboard" className="nav-cta">Dashboard</Link>
-              <ThemeToggle />
+              <Link href="/dashboard">Dashboard</Link>
             </nav>
             <div className="top-right">
+              <ThemeToggle />
               <NotificationIcon />
               <UserMenu />
             </div>
