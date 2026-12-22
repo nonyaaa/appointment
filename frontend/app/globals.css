@@ -208,9 +208,23 @@ button, input, textarea, select { font: inherit; color: inherit; }
 /* User menu in navbar */
 .user-menu { position: relative; }
 .user-menu-placeholder { display: inline-block; width: 84px; height: 34px; }
-.auth-links { display: flex; align-items: center; gap: 4px; }
+.auth-links { display: flex; align-items: center; gap: 8px; }
+.auth-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+}
 .nav-signup { background: #ffcb7d; color: #05252c; font-weight: 600; }
 .nav-signup:hover { background: #ffd79a; color: #05252c; }
+.nav-login { background: rgba(255, 255, 255, 0.08); color: #f6fbf8; border: 1px solid rgba(246, 251, 248, 0.16); }
+.nav-login:hover { background: rgba(255, 255, 255, 0.16); color: #f6fbf8; }
 .user-trigger {
   display: inline-flex;
   align-items: center;

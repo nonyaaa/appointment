@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { clearSession, fetchMe, getSession, logoutUser } from "../lib/api";
+import { api, clearSession, fetchMe, getSession, logoutUser } from "../lib/api";
 
 function initialsFor(nameOrEmail) {
   return (nameOrEmail || "")
@@ -15,6 +15,7 @@ function initialsFor(nameOrEmail) {
 
 export default function UserMenu() {
   const [user, setUser] = useState(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
@@ -28,6 +29,12 @@ export default function UserMenu() {
     try {
       const me = await fetchMe();
       setUser(me);
+      try {
+        await api.get("/platform/me");
+        setIsAdmin(true);
+      } catch {
+        setIsAdmin(false);
+      }
     } catch {
       setUser(null);
     } finally {
@@ -101,11 +108,11 @@ export default function UserMenu() {
       {open && (
         <div className="user-dropdown" role="menu">
           <Link
-            href="/account"
+            href={isAdmin ? "/account?tab=profile" : "/account"}
             role="menuitem"
             onClick={() => {
               setOpen(false);
-              try { window.dispatchEvent(new Event("slotwise-open-account")); } catch {}
+              try { window.dispatchEvent(new Event(isAdmin ? "slotwise-open-profile" : "slotwise-open-account")); } catch {}
             }}
           >
             My account
