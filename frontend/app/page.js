@@ -1405,7 +1405,7 @@ export default function BookingPage() {
             <a href="#how-it-works">How it works</a>
             <a href="#features">Features</a>
             <a href="#visit-types">Visit types</a>
-            <Link href="/admin">Staff sign in</Link>
+            <Link href="/staff">Staff sign in</Link>
           </nav>
           <div className="ld-footer-contact">
             <span className="ld-footer-contact-label">Talk to us</span>

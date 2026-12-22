@@ -49,7 +49,7 @@ export default function RootLayout({ children }) {
             <nav className="nav" aria-label="Main navigation">
               <Link href="/">Home</Link>
               <Link href="/#browse">Book it</Link>
-              <Link href="/admin">Staff</Link>
+              <Link href="/staff">Staff</Link>
               <Link href="/dashboard">Dashboard</Link>
             </nav>
             <div className="top-right">
