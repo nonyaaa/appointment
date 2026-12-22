@@ -46,6 +46,7 @@ export default function PlatformAdminPage() {
     permissions: [...PERMISSIONS],
   });
   const [editingAdmin, setEditingAdmin] = useState(null);
+  const [addAdminOpen, setAddAdminOpen] = useState(false);
   const [makeSuperAdminId, setMakeSuperAdminId] = useState("");
   const [editForm, setEditForm] = useState({
     name: "",
@@ -187,6 +188,7 @@ export default function PlatformAdminPage() {
         permissions: adminForm.role === "SUPER_ADMIN" ? undefined : adminForm.permissions,
       });
       setAdminForm({ email: "", password: "", name: "", role: "ADMIN", permissions: [...PERMISSIONS] });
+      setAddAdminOpen(false);
       await loadAdmins();
     } catch (e) {
       setError(e.message);
@@ -431,8 +433,15 @@ export default function PlatformAdminPage() {
             <section className="panel">
               {isSuperAdmin && (
                 <>
-                  <h3>Add administrator</h3>
-              <form className="panel" onSubmit={createAdmin} style={{ marginBottom: 16 }}>
+                  {!addAdminOpen && (
+                    <div className="actions" style={{ marginBottom: 12 }}>
+                      <button className="btn" type="button" onClick={() => setAddAdminOpen(true)}>Add admin</button>
+                    </div>
+                  )}
+                  {addAdminOpen && (
+                    <>
+                      <h3>Add administrator</h3>
+                      <form className="panel" onSubmit={createAdmin} style={{ marginBottom: 16 }}>
                 <div className="field">
                   <label>Email</label>
                   <input type="email" required value={adminForm.email} onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })} />
@@ -471,9 +480,12 @@ export default function PlatformAdminPage() {
                 )}
                 <div className="actions">
                   <button className="btn" type="submit">Add admin</button>
+                  <button className="btn ghost" type="button" onClick={() => setAddAdminOpen(false)}>Cancel</button>
                 </div>
               </form>
-              </>
+                    </>
+                  )}
+                </>
               )}
 
               {isSuperAdmin && editingAdmin && (
