@@ -1,16 +1,38 @@
 const BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api/v1";
 
-let accessToken = null;
-let csrfToken = null;
+const SESSION_KEY = "slotwise-session";
+
+function readStoredSession() {
+  if (typeof window === "undefined") return {};
+  try {
+    return JSON.parse(window.localStorage.getItem(SESSION_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+let accessToken = readStoredSession().accessToken || null;
+let csrfToken = readStoredSession().csrfToken || null;
 
 export function setSession(tokens) {
   if (tokens?.accessToken) accessToken = tokens.accessToken;
   if (tokens?.csrfToken) csrfToken = tokens.csrfToken;
+  if (typeof window !== "undefined" && (accessToken || csrfToken)) {
+    try {
+      window.localStorage.setItem(SESSION_KEY, JSON.stringify({ accessToken, csrfToken }));
+    } catch {}
+  }
 }
 
 export function clearSession() {
   accessToken = null;
   csrfToken = null;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.removeItem(SESSION_KEY);
+      window.localStorage.removeItem("slotwise-business-id");
+    } catch {}
+  }
 }
 
 export function getSession() {

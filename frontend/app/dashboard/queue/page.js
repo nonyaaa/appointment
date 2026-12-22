@@ -31,7 +31,12 @@ export default function QueuePage() {
 
   useEffect(() => {
     if (!businessId) return;
-    api.get(`/businesses/${businessId}/branches`).then((r) => setBranches(r.branches || [])).catch(() => {});
+    api.get(`/businesses/${businessId}/branches`).then((r) => {
+      const list = r.branches || [];
+      setBranches(list);
+      const active = list.find((b) => b.isActive) || list[0];
+      if (active) setBranchId((cur) => cur || active.id);
+    }).catch(() => {});
     api.get(`/businesses/${businessId}/services`).then((r) => setServices(r.services || [])).catch(() => {});
     api.get(`/businesses/${businessId}/staff`).then((r) => setStaff(r.staff || [])).catch(() => {});
   }, [businessId]);
@@ -118,6 +123,7 @@ export default function QueuePage() {
 
   const waiting = overview?.waiting || [];
   const serving = overview?.serving || [];
+  const current = serving.find((t) => t.status === "SERVING") || serving[0];
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
@@ -208,6 +214,31 @@ export default function QueuePage() {
 
       {branchId && (
         <>
+          <section className="panel queue-display-panel">
+            <div className="queue-display queue-display-large" style={{ backgroundImage: "url(/pics/hospital-china.jpg)" }}>
+              <div className="queue-display-inner">
+                <span className="queue-display-label">Now serving</span>
+                <span className="queue-display-number">
+                  {current ? `#${current.ticketNumber}` : "—"}
+                </span>
+                <span className="queue-display-sub">
+                  {current
+                    ? `${current.customerName || "Walk-in"}${current.service?.name ? ` · ${current.service.name}` : ""}`
+                    : "No one currently being served"}
+                </span>
+              </div>
+              <div className="queue-upcoming">
+                <span className="queue-display-label">Up next</span>
+                <div className="queue-upcoming-list">
+                  {waiting.slice(0, 4).map((t) => (
+                    <span key={t.id} className="queue-chip">#{t.ticketNumber}</span>
+                  ))}
+                  {waiting.length === 0 && <span className="queue-chip">—</span>}
+                </div>
+              </div>
+            </div>
+          </section>
+
           <section className="panel">
             <div className="panel-head"><span className="step">Overview</span><h2>Now serving</h2></div>
             {serving.length === 0 ? (

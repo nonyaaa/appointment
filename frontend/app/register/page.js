@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { registerUser } from "../../lib/api";
+import { IMAGES } from "../../lib/images";
 
 export default function RegisterPage() {
   const [name, setName] = useState("");
@@ -27,30 +28,42 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="wrap">
-      <h1>Create an account</h1>
-      <form className="panel" onSubmit={submit} style={{ maxWidth: 420 }}>
-        <div className="field">
-          <label htmlFor="name">Name (optional)</label>
-          <input id="name" value={name} onChange={(e) => setName(e.target.value)} />
+    <main className="wrap auth-wrap">
+      <div className="auth-grid">
+        <div className="auth-art" style={{ backgroundImage: `url(${IMAGES.choosingPad})` }}>
+          <div className="auth-art-text">
+            <span className="badge">Join Slotwise</span>
+            <h1>Start taking bookings today.</h1>
+            <p>Create your account, add your business, and publish your booking page in a few minutes.</p>
+          </div>
         </div>
-        <div className="field">
-          <label htmlFor="email">Email</label>
-          <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <div>
+          <h1>Create an account</h1>
+          <p className="lede">Use your email to create a staff or owner account.</p>
+          <form className="panel" onSubmit={submit}>
+            <div className="field">
+              <label htmlFor="name">Name (optional)</label>
+              <input id="name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+            </div>
+            <div className="field">
+              <label htmlFor="email">Email</label>
+              <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+            </div>
+            <div className="field">
+              <label htmlFor="password">Password (at least 10 characters)</label>
+              <input id="password" type="password" required minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+            </div>
+            {error && <p className="error" role="alert">{error}</p>}
+            {done && <p className="summary">Account created. Check your email to verify your account, then sign in.</p>}
+            <button className="btn btn-primary" type="submit" disabled={loading}>
+              {loading ? "Creating..." : "Create account"}
+            </button>
+            <p className="muted" style={{ marginTop: 12 }}>
+              Already have an account? <Link href="/dashboard">Sign in</Link>
+            </p>
+          </form>
         </div>
-        <div className="field">
-          <label htmlFor="password">Password (at least 10 characters)</label>
-          <input id="password" type="password" required minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} />
-        </div>
-        {error && <p className="error" role="alert">{error}</p>}
-        {done && <p className="muted">Account created. Check your email to verify your account, then sign in.</p>}
-        <button className="btn btn-primary" type="submit" disabled={loading}>
-          {loading ? "Creating..." : "Create account"}
-        </button>
-        <p className="muted" style={{ marginTop: 12 }}>
-          Already have an account? <Link href="/dashboard">Sign in</Link>
-        </p>
-      </form>
+      </div>
     </main>
   );
 }

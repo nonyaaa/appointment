@@ -130,8 +130,13 @@ export default function ManagePage() {
 
   return (
     <main className="wrap">
-      <h1>Manage your booking</h1>
-      <p className="lede">Enter your booking code and management token to cancel or reschedule.</p>
+      <div className="page-hero" style={{ backgroundImage: "url(/pics/choosing-pad.jpg)" }}>
+        <div>
+          <span className="badge">Manage booking</span>
+          <h1>Manage your booking</h1>
+          <p>Enter your booking code and management token to cancel or reschedule.</p>
+        </div>
+      </div>
 
       <form className="panel" onSubmit={lookup}>
         <div className="fields">

@@ -26,7 +26,7 @@ export default function QueueTicketPage({ params }) {
         { headers: { "X-Management-Token": token }, cache: "no-store" }
       );
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Unable to load ticket.");
+      if (!res.ok) throw new Error(data?.error?.message || data?.message || "Unable to load ticket.");
       setTicket(data.ticket);
       setPosition(data.position);
     } catch (e) {

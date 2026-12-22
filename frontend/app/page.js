@@ -10,8 +10,32 @@ import {
   getSession,
   toISODate,
 } from "../lib/api";
+import { businessImage, categoryImage, IMAGES } from "../lib/images";
 
 const DAYS_AHEAD = 14;
+
+const FEATURES = [
+  {
+    title: "Book in a few taps",
+    text: "Pick a company, branch and service, then choose a live time slot that fits your day.",
+    image: IMAGES.choosingPad,
+  },
+  {
+    title: "Join the walk-in queue",
+    text: "Get a ticket number and follow your position and estimated wait from your phone.",
+    image: IMAGES.patientQueue,
+  },
+  {
+    title: "Clear status screens",
+    text: "Reception screens show who is being served next, without sharing personal details.",
+    image: IMAGES.hospitalChina,
+  },
+  {
+    title: "Reminders and updates",
+    text: "Get booking confirmations, changes and reminders by email before your visit.",
+    image: IMAGES.tickets,
+  },
+];
 
 export default function BookingPage() {
   const [categories, setCategories] = useState([]);
@@ -20,7 +44,6 @@ export default function BookingPage() {
   const [selectedBusiness, setSelectedBusiness] = useState(null);
   const [branches, setBranches] = useState([]);
   const [selectedBranch, setSelectedBranch] = useState(null);
-  const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [search, setSearch] = useState("");
 
   const [services, setServices] = useState([]);
@@ -32,7 +55,6 @@ export default function BookingPage() {
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [staffId, setStaffId] = useState(null);
   const [form, setForm] = useState({ name: "", email: "", phone: "", notes: "" });
-  const [partySize, setPartySize] = useState(1);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(null);
@@ -54,16 +76,13 @@ export default function BookingPage() {
   }, []);
 
   useEffect(() => {
-    if (!selectedCategory) {
-      setBusinesses([]);
-      return;
-    }
     setBusinessesLoading(true);
     const params = new URLSearchParams();
-    params.set("categoryId", selectedCategory.id);
+    if (selectedCategory) params.set("categoryId", selectedCategory.id);
     if (search.trim()) params.set("q", search.trim());
+    const qs = params.toString();
     api
-      .get(`/public/businesses?${params.toString()}`)
+      .get(`/public/businesses${qs ? `?${qs}` : ""}`)
       .then((res) => setBusinesses(res.businesses || []))
       .catch((e) => setError(e.message))
       .finally(() => setBusinessesLoading(false));
@@ -181,7 +200,6 @@ export default function BookingPage() {
     setSlots([]);
     setStaffId(null);
     setForm({ name: "", email: "", phone: "", notes: "" });
-    setPartySize(1);
   }
 
   function backToCompanies() {
@@ -195,25 +213,26 @@ export default function BookingPage() {
     setSelectedBusiness(null);
     setSelectedBranch(null);
     reset();
-    setSearch("");
-    setCategoriesOpen(false);
   }
 
-  const filteredBusinesses = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return businesses;
-    return businesses.filter(
-      (o) =>
-        o.name.toLowerCase().includes(q) ||
-        (o.categoryName || "").toLowerCase().includes(q)
-    );
-  }, [businesses, search]);
+  const filteredBusinesses = useMemo(() => businesses, [businesses]);
+
+  const steps = [
+    { label: "Branch", done: Boolean(selectedBranch) },
+    { label: "Service", done: Boolean(serviceId) },
+    { label: "Date & time", done: Boolean(selectedSlot) },
+    { label: "Details", done: false },
+  ];
+  const activeStep = !selectedBranch ? 0 : !serviceId ? 1 : !selectedSlot ? 2 : 3;
+  const businessCover = selectedBusiness ? businessImage(selectedBusiness.name, selectedBusiness.categoryName) : IMAGES.aurora;
 
   if (confirmed) {
     return (
       <main className="wrap">
         <section className="panel confirm" aria-live="polite">
-          <span className="badge">Confirmed</span>
+          <div className="confirm-banner" style={{ backgroundImage: `url(${IMAGES.tickets})` }}>
+            <span className="badge">Confirmed</span>
+          </div>
           <h1>You are booked, {confirmed.name.split(" ")[0]}.</h1>
           <p className="lede">
             {confirmed.service} on {formatDateLong(confirmed.date)}, {formatTime(confirmed.startTime)} to{" "}
@@ -228,6 +247,7 @@ export default function BookingPage() {
             <button className="btn" onClick={reset}>
               Book another
             </button>
+            <a className="btn ghost" href="/manage">Manage booking</a>
           </div>
         </section>
       </main>
@@ -237,18 +257,23 @@ export default function BookingPage() {
   if (selectedBusiness) {
     return (
       <main className="wrap">
-        <div>
-          <h1>Book an appointment</h1>
-          <p className="lede">
-            {selectedCategory?.name} → {selectedBusiness.name}
-            {selectedBranch ? ` → ${selectedBranch.name}` : ""}
-          </p>
+        <div className="biz-banner" style={{ backgroundImage: `url(${businessCover})` }}>
+          <button className="btn ghost small banner-back" onClick={backToCompanies}>← Back to companies</button>
+          <div className="biz-banner-text">
+            <span className="badge">{selectedCategory?.name || selectedBusiness.categoryName || "Company"}</span>
+            <h1>{selectedBusiness.name}</h1>
+            <p>{selectedBranch ? selectedBranch.name : "Choose a branch to start"}</p>
+          </div>
         </div>
-        <div className="actions" style={{ marginBottom: 12 }}>
-          <button className="btn ghost small" onClick={backToCompanies}>
-            Back to companies
-          </button>
-        </div>
+
+        <ol className="stepper" aria-label="Booking steps">
+          {steps.map((s, i) => (
+            <li key={s.label} className={`stepper-item${i === activeStep ? " current" : ""}${s.done ? " done" : ""}`}>
+              <span className="stepper-dot">{s.done ? "✓" : i + 1}</span>
+              <span>{s.label}</span>
+            </li>
+          ))}
+        </ol>
 
         {!selectedBranch && (
           <section className="panel">
@@ -281,7 +306,7 @@ export default function BookingPage() {
           <>
             <section className="panel">
               <div className="panel-head">
-                <span className="step">Step 1</span>
+                <span className="step">Step 2</span>
                 <h2>Choose a service</h2>
               </div>
               <div className="svc-list">
@@ -291,7 +316,11 @@ export default function BookingPage() {
                     type="button"
                     className="svc"
                     aria-pressed={serviceId === s.id}
-                    onClick={() => setServiceId(s.id)}
+                    onClick={() => {
+                      setServiceId(s.id);
+                      setSelectedSlot(null);
+                      setDate(null);
+                    }}
                   >
                     <span className="svc-name">{s.name}</span>
                     <span className="muted">{s.description}</span>
@@ -306,12 +335,13 @@ export default function BookingPage() {
 
             <section className="panel" data-locked={!serviceId}>
               <div className="panel-head">
-                <span className="step">Step 2</span>
+                <span className="step">Step 3</span>
                 <h2>Pick a day and time</h2>
               </div>
               <Calendar selected={date} onSelect={setDate} />
               {date && (
                 <div className="slots" role="group" aria-label="Time">
+                  {slotsLoading && <p className="muted">Checking availability...</p>}
                   {slots.map((slot) => (
                     <button
                       key={slot.start}
@@ -349,41 +379,70 @@ export default function BookingPage() {
               )}
             </section>
 
-            <form className="panel" data-locked={!selectedSlot} onSubmit={submit}>
-              <div className="panel-head">
-                <span className="step">Step 3</span>
-                <h2>Your details</h2>
-              </div>
-              <div className="fields">
-                <div className="field">
-                  <label htmlFor="name">Full name</label>
-                  <input id="name" required value={form.name} onChange={update("name")} autoComplete="name" />
+            <div className="booking-two-col">
+              <form className="panel" data-locked={!selectedSlot} onSubmit={submit}>
+                <div className="panel-head">
+                  <span className="step">Step 4</span>
+                  <h2>Your details</h2>
                 </div>
-                <div className="field">
-                  <label htmlFor="email">Email</label>
-                  <input id="email" type="email" required value={form.email} onChange={update("email")} autoComplete="email" />
+                <div className="fields">
+                  <div className="field">
+                    <label htmlFor="name">Full name</label>
+                    <input id="name" required value={form.name} onChange={update("name")} autoComplete="name" />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="email">Email</label>
+                    <input id="email" type="email" required value={form.email} onChange={update("email")} autoComplete="email" />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="phone">Phone (optional)</label>
+                    <input id="phone" type="tel" value={form.phone} onChange={update("phone")} autoComplete="tel" />
+                  </div>
+                  <div className="field full">
+                    <label htmlFor="notes">Notes (optional)</label>
+                    <textarea id="notes" value={form.notes} onChange={update("notes")} />
+                  </div>
                 </div>
-                <div className="field">
-                  <label htmlFor="phone">Phone (optional)</label>
-                  <input id="phone" type="tel" value={form.phone} onChange={update("phone")} autoComplete="tel" />
+                {error && <p className="error" role="alert">{error}</p>}
+                <div className="actions">
+                  <button className="btn" type="submit" disabled={saving || !selectedSlot}>
+                    {saving ? "Booking..." : "Confirm appointment"}
+                  </button>
                 </div>
-                <div className="field full">
-                  <label htmlFor="notes">Notes (optional)</label>
-                  <textarea id="notes" value={form.notes} onChange={update("notes")} />
+              </form>
+
+              <aside className="panel summary-card">
+                <div className="panel-head">
+                  <span className="step">Summary</span>
+                  <h2>Booking summary</h2>
                 </div>
-              </div>
-              {service && date && selectedSlot && (
-                <div className="summary">
-                  {service.name}, {formatDateLong(date)} at {formatTime(selectedSlot.time)} ({service.durationMinutes} min)
+                <div className="summary-row">
+                  <span className="muted">Business</span>
+                  <strong>{selectedBusiness.name}</strong>
                 </div>
-              )}
-              {error && <p className="error" role="alert">{error}</p>}
-              <div className="actions">
-                <button className="btn" type="submit" disabled={saving || !selectedSlot}>
-                  {saving ? "Booking..." : "Confirm appointment"}
-                </button>
-              </div>
-            </form>
+                <div className="summary-row">
+                  <span className="muted">Branch</span>
+                  <strong>{selectedBranch.name}</strong>
+                </div>
+                <div className="summary-row">
+                  <span className="muted">Service</span>
+                  <strong>{service ? service.name : "Not chosen"}</strong>
+                </div>
+                <div className="summary-row">
+                  <span className="muted">When</span>
+                  <strong>{date ? `${formatDateLong(date)}${selectedSlot ? `, ${formatTime(selectedSlot.time)}` : ""}` : "Not chosen"}</strong>
+                </div>
+                <div className="summary-row">
+                  <span className="muted">Duration</span>
+                  <strong>{service ? `${service.durationMinutes} min` : "—"}</strong>
+                </div>
+                <div className="summary-total">
+                  <span>Total</span>
+                  <strong>{service ? formatPrice(service.priceAmount) : "—"}</strong>
+                </div>
+                <p className="muted" style={{ fontSize: 12 }}>You can cancel or reschedule with your booking code.</p>
+              </aside>
+            </div>
           </>
         )}
       </main>
@@ -391,107 +450,136 @@ export default function BookingPage() {
   }
 
   return (
-    <>
-      <section className="hero">
-        <h1>Book an appointment in minutes</h1>
-        <p>Discover top companies across facilities. Pick a category, search, and book instantly.</p>
-        <div className="badge-row">
-          <span className="pill">⚡ Instant booking</span>
-          <span className="pill">📅 Live availability</span>
-          <span className="pill">✉️ Email confirmations</span>
+    <main>
+      <section className="hero hero-photo" style={{ backgroundImage: `url(${IMAGES.aurora})` }}>
+        <div className="hero-content">
+          <span className="pill">Slotwise · Booking made simple</span>
+          <h1>Book an appointment in minutes</h1>
+          <p>Discover top companies, pick a service and time that suits you, and get instant email confirmation.</p>
+          <div className="badge-row">
+            <span className="pill">⚡ Instant booking</span>
+            <span className="pill">📅 Live availability</span>
+            <span className="pill">🎟️ Walk-in queue tickets</span>
+            <span className="pill">✉️ Email reminders</span>
+          </div>
+          <div className="actions" style={{ marginTop: 18 }}>
+            <a className="btn light" href="#browse">Browse companies</a>
+            <a className="btn ghost-light" href="/dashboard">Staff dashboard</a>
+          </div>
         </div>
       </section>
-      <div className="browse">
-        <aside className="sidebar">
+
+      <section className="wrap" style={{ paddingBlock: "8px 0" }}>
+        <div className="feature-grid">
+          {FEATURES.map((f) => (
+            <article key={f.title} className="feature-card">
+              <div className="feature-img" style={{ backgroundImage: `url(${f.image})` }} />
+              <div className="feature-body">
+                <h3>{f.title}</h3>
+                <p className="muted">{f.text}</p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <div className="wrap" id="browse">
+        <div>
+          <h2 style={{ fontSize: 26 }}>Browse companies</h2>
+          <p className="lede">Choose a category, then pick a company to see live appointment times.</p>
+        </div>
+
+        <div className="chip-row" role="group" aria-label="Categories">
           <button
             type="button"
-            className="sidebar-toggle"
-            onClick={() => setCategoriesOpen((o) => !o)}
-            aria-expanded={categoriesOpen}
+            className="chip"
+            aria-pressed={!selectedCategory}
+            onClick={() => chooseCategory(null)}
           >
-            Choose a category
+            All companies
           </button>
-          {categoriesOpen && (
-            <div className="sidebar-list">
-              {categories.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  className="sidebar-item"
-                  aria-pressed={selectedCategory?.id === f.id}
-                  onClick={() => chooseCategory(f)}
-                >
-                  {f.name}
-                </button>
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className="chip"
+              aria-pressed={selectedCategory?.id === c.id}
+              onClick={() => chooseCategory(c)}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+
+        <section className="panel">
+          <div className="field">
+            <input
+              type="search"
+              placeholder="Search by name, service or location"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        </section>
+
+        <section>
+          <div className="section-head">
+            <span className="step">Companies</span>
+            <h2>{selectedCategory ? selectedCategory.name : "All published companies"}</h2>
+          </div>
+          {businessesLoading && (
+            <div className="org-grid">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="org-card" aria-hidden="true">
+                  <span className="skeleton" style={{ width: "100%", height: 130 }} />
+                  <span className="skeleton" style={{ width: "60%", height: 18 }} />
+                  <span className="skeleton" style={{ width: "40%", height: 12 }} />
+                </div>
               ))}
             </div>
           )}
-        </aside>
-
-        <main className="wrap" style={{ flex: 1, minWidth: 0 }}>
-          <div>
-            <h2 style={{ fontSize: 22 }}>Browse companies</h2>
-            <p className="lede">
-              {selectedCategory
-                ? `${selectedCategory.name} — choose a company.`
-                : "Choose a category on the left to see companies."}
-            </p>
-          </div>
-
-          <section className="panel">
-            <div className="panel-head">
-              <span className="step">Search</span>
-              <h2>Find a company</h2>
-            </div>
-            <div className="field">
-              <input
-                type="search"
-                placeholder="Search by name, service or location"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                disabled={!selectedCategory}
-              />
-            </div>
-          </section>
-
-          <section className="panel">
-            <div className="panel-head">
-              <span className="step">Companies</span>
-              <h2>{selectedCategory ? selectedCategory.name : "Select a category"}</h2>
-            </div>
-            {businessesLoading && (
-              <div className="org-grid">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="org-card" aria-hidden="true">
-                    <span className="skeleton" style={{ width: "60%", height: 18 }} />
-                    <span className="skeleton" style={{ width: "40%", height: 12 }} />
-                    <span className="skeleton" style={{ width: "30%", height: 12 }} />
-                  </div>
-                ))}
-              </div>
-            )}
-            {!selectedCategory && <p className="empty">Choose a category on the left.</p>}
-            {selectedCategory && !businessesLoading && filteredBusinesses.length === 0 && (
-              <p className="empty">No companies match your search.</p>
-            )}
-            <div className="org-grid">
-              {filteredBusinesses.map((o) => (
-                <button
-                  key={o.id}
-                  type="button"
-                  className="org-card"
-                  onClick={() => setSelectedBusiness(o)}
-                >
+          {!businessesLoading && filteredBusinesses.length === 0 && (
+            <p className="empty">No companies match your search.</p>
+          )}
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="org-grid">
+            {filteredBusinesses.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                className="org-card org-card-photo"
+                onClick={() => { setSelectedBusiness(o); setSelectedBranch(null); setServiceId(null); setDate(null); reset(); }}
+              >
+                <span
+                  className="org-cover"
+                  style={{ backgroundImage: `url(${businessImage(o.name, o.categoryName)})` }}
+                />
+                <span className="org-body">
                   <span className="org-name">{o.name}</span>
-                  <span className="muted">{o.categoryName}</span>
+                  <span className="muted">{o.categoryName || "Company"}</span>
                   <span className="svc-meta">{o.timezone}</span>
-                </button>
-              ))}
-            </div>
-            {error && <p className="error" role="alert">{error}</p>}
-          </section>
-        </main>
+                  <span className="org-cta">Book now →</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="gallery-strip">
+          <div className="gallery-item">
+            <div className="gallery-img" style={{ backgroundImage: `url(${IMAGES.barber})` }} />
+            <div className="gallery-caption"><strong>WEXA Barbershop</strong><span className="muted">Fades, beard trims and hot towel shaves</span></div>
+          </div>
+          <div className="gallery-item">
+            <div className="gallery-img" style={{ backgroundImage: `url(${IMAGES.hospital})` }} />
+            <div className="gallery-caption"><strong>City Care Clinic</strong><span className="muted">Consultations, dental care and physiotherapy</span></div>
+          </div>
+          <div className="gallery-item">
+            <div className="gallery-img" style={{ backgroundImage: `url(${categoryImage("beauty-wellness")})` }} />
+            <div className="gallery-caption"><strong>Aurora Beauty Studio</strong><span className="muted">Hair, colour and massage appointments</span></div>
+          </div>
+        </section>
       </div>
-    </>
+    </main>
   );
 }

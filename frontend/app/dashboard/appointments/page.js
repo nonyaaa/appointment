@@ -2,8 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { useBusiness } from "../layout";
-import { api } from "../../../lib/api";
-import { formatDateLong, formatTime } from "../../../lib/api";
+import { api, formatPrice, formatTime } from "../../../lib/api";
+
+const TABS = [
+  { label: "All", value: "" },
+  { label: "Confirmed", value: "CONFIRMED" },
+  { label: "Completed", value: "COMPLETED" },
+  { label: "Cancelled", value: "CANCELLED" },
+  { label: "No-show", value: "NO_SHOW" },
+];
 
 export default function AppointmentsPage() {
   const ctx = useBusiness();
@@ -110,158 +117,169 @@ export default function AppointmentsPage() {
     }
   }
 
-  if (!businessId) return <p className="muted">Select a business.</p>;
+  function resetFilters() {
+    setFrom("");
+    setTo("");
+    setStatus("");
+    setBranchId("");
+    setStaffId("");
+    setServiceId("");
+    setSearch("");
+    load(1);
+  }
+
+  if (!businessId) return <p className="muted">Loading workspace...</p>;
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
-      <div>
-        <h1>Appointments</h1>
-        <p className="lede">Manage appointments for your business.</p>
+      <div className="page-title-row">
+        <div>
+          <h1>Bookings</h1>
+          <p className="lede">Manage appointments for {ctx?.business?.name || "your business"}.</p>
+        </div>
+        <a className="btn small" href="/">+ Add booking</a>
       </div>
 
-      <section className="panel">
-        <div className="fields">
-          <div className="field">
-            <label>Search</label>
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Code, client, service" />
+      <section className="panel" style={{ gap: 12 }}>
+        <div className="appt-toolbar">
+          <div className="field" style={{ flex: 1, minWidth: 220 }}>
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customers, staff, codes or services..." />
           </div>
-          <div className="field">
-            <label>From</label>
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>To</label>
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>Status</label>
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">All</option>
-              <option value="CONFIRMED">Confirmed</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="CANCELLED">Cancelled</option>
-              <option value="NO_SHOW">No show</option>
-            </select>
-          </div>
-          <div className="field">
-            <label>Branch</label>
-            <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-              <option value="">All</option>
-              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
-          </div>
-          <div className="field">
-            <label>Staff</label>
-            <select value={staffId} onChange={(e) => setStaffId(e.target.value)}>
-              <option value="">All</option>
-              {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </div>
-          <div className="field">
-            <label>Service</label>
-            <select value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
-              <option value="">All</option>
-              {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </div>
+          <button className="btn small" onClick={() => load(1)}>Search</button>
         </div>
-        <div className="actions">
-          <button className="btn small" onClick={() => load(1)}>Apply</button>
-          <button className="btn ghost small" onClick={() => { setFrom(""); setTo(""); setStatus(""); setBranchId(""); setStaffId(""); setServiceId(""); setSearch(""); load(1); }}>Reset</button>
+        <div className="tab-row" role="group" aria-label="Status">
+          {TABS.map((t) => (
+            <button
+              key={t.label}
+              type="button"
+              className={`chip${status === t.value ? " active" : ""}`}
+              aria-pressed={status === t.value}
+              onClick={() => setStatus(t.value)}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
+        <details className="filter-details">
+          <summary>More filters</summary>
+          <div className="fields" style={{ marginTop: 10 }}>
+            <div className="field"><label>From</label><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
+            <div className="field"><label>To</label><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+            <div className="field">
+              <label>Branch</label>
+              <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+                <option value="">All</option>
+                {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label>Staff</label>
+              <select value={staffId} onChange={(e) => setStaffId(e.target.value)}>
+                <option value="">All</option>
+                {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label>Service</label>
+              <select value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
+                <option value="">All</option>
+                {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+            <div className="actions" style={{ alignItems: "end" }}>
+              <button className="btn ghost small" onClick={resetFilters}>Reset filters</button>
+            </div>
+          </div>
+        </details>
       </section>
 
       {error && <p className="error" role="alert">{error}</p>}
       {loading && <p className="muted">Loading...</p>}
 
-      <section className="panel">
-        {rows.length === 0 && !loading && <p className="empty">No appointments for this view.</p>}
-        {rows.length > 0 && (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Client</th>
-                  <th>Service</th>
-                  <th>Branch</th>
-                  <th>Status</th>
-                  <th>Code</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id}>
-                    <td>
-                      {r.localStartDate}<br />
-                      <span className="muted">{formatTime(r.localStartTime)}–{formatTime(r.localEndTime)}</span>
-                    </td>
-                    <td>
-                      {r.customer?.name}<br />
-                      <span className="muted">{r.customer?.email}</span>
-                    </td>
-                    <td>{r.service?.name}</td>
-                    <td>{r.branch?.name}</td>
-                    <td><span className={`badge ${r.status.toLowerCase()}`}>{r.status.toLowerCase()}</span></td>
-                    <td>{r.bookingReference}</td>
-                    <td>
-                      <div className="actions">
-                        <button className="btn ghost small" onClick={() => openDetail(r)}>Details</button>
-                        {r.status === "CONFIRMED" && (
-                          <>
-                            <button className="btn ghost small" onClick={() => updateStatus(r.id, "COMPLETED")}>Complete</button>
-                            <button className="btn ghost small" onClick={() => updateStatus(r.id, "NO_SHOW")}>No show</button>
-                            <button className="btn ghost small" onClick={() => cancel(r.id)}>Cancel</button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {totalPages > 1 && (
-          <div className="actions" style={{ justifyContent: "center", marginTop: 12 }}>
-            <button className="btn ghost small" disabled={page <= 1} onClick={() => load(page - 1)}>Prev</button>
-            <span className="muted">Page {page} of {totalPages} ({total} total)</span>
-            <button className="btn ghost small" disabled={page >= totalPages} onClick={() => load(page + 1)}>Next</button>
-          </div>
-        )}
-      </section>
+      {!loading && rows.length === 0 && (
+        <section className="panel"><p className="empty">No appointments for this view.</p></section>
+      )}
+
+      {rows.length > 0 && (
+        <div className="booking-card-grid">
+          {rows.map((r) => (
+            <article key={r.id} className="booking-card">
+              <div className="booking-card-top">
+                <div className="booking-customer">
+                  <span className="avatar" aria-hidden="true">{(r.customer?.name || "G")[0].toUpperCase()}</span>
+                  <div style={{ minWidth: 0 }}>
+                    <strong>{r.customer?.name || "Guest"}</strong>
+                    <div className="muted" style={{ fontSize: 12 }}>{r.customer?.email || r.customer?.phone || "No contact"}</div>
+                  </div>
+                </div>
+                <div className="booking-price">
+                  {typeof r.service?.priceAmount === "number" ? formatPrice(r.service.priceAmount) : "—"}
+                  <div className="booking-badges">
+                    <span className={`badge ${String(r.status).toLowerCase()}`}>{String(r.status).toLowerCase()}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="booking-meta">
+                <div><span className="meta-label">Date & time</span><span>{r.localStartDate} · {formatTime(r.localStartTime)} – {formatTime(r.localEndTime)}</span></div>
+                <div><span className="meta-label">Service</span><span>{r.service?.name}</span></div>
+                <div><span className="meta-label">Staff</span><span>{r.staff?.name || "—"}</span></div>
+                <div><span className="meta-label">Branch</span><span>{r.branch?.name || "—"}</span></div>
+                <div><span className="meta-label">Code</span><span>{r.bookingReference}</span></div>
+                <div><span className="meta-label">Notes</span><span>{r.customer?.notes || r.customerNotes || "No note provided"}</span></div>
+              </div>
+
+              <div className="booking-actions">
+                <button className="btn ghost small" onClick={() => openDetail(r)}>Details</button>
+                {r.status === "CONFIRMED" && (
+                  <>
+                    <button className="btn ghost small" onClick={() => updateStatus(r.id, "COMPLETED")}>Complete</button>
+                    <button className="btn ghost small" onClick={() => updateStatus(r.id, "NO_SHOW")}>No show</button>
+                    <button className="btn small dark" onClick={() => cancel(r.id)}>Cancel booking</button>
+                  </>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {totalPages > 1 && (
+        <div className="actions" style={{ justifyContent: "center" }}>
+          <button className="btn ghost small" disabled={page <= 1} onClick={() => load(page - 1)}>Prev</button>
+          <span className="muted">Page {page} of {totalPages} ({total} total)</span>
+          <button className="btn ghost small" disabled={page >= totalPages} onClick={() => load(page + 1)}>Next</button>
+        </div>
+      )}
 
       {selected && (
         <section className="panel">
           <div className="panel-head">
             <span className="step">Details</span>
-            <h2>Appointment details</h2>
+            <h2>Appointment {selected.bookingReference}</h2>
           </div>
           <div className="fields">
-            <div><strong>Code:</strong> {selected.bookingReference}</div>
-            <div><strong>Status:</strong> {selected.status}</div>
+            <div><strong>Status:</strong> <span className={`badge ${String(selected.status).toLowerCase()}`}>{String(selected.status).toLowerCase()}</span></div>
             <div><strong>When:</strong> {selected.localStartDate} {formatTime(selected.localStartTime)}–{formatTime(selected.localEndTime)}</div>
             <div><strong>Client:</strong> {selected.customer?.name} ({selected.customer?.email})</div>
             <div><strong>Service:</strong> {selected.service?.name}</div>
             <div><strong>Staff:</strong> {selected.staff?.name}</div>
             <div><strong>Branch:</strong> {selected.branch?.name}</div>
-            <div><strong>Party size:</strong> {selected.partySize || 1}</div>
             {selected.customerNotes && <div><strong>Notes:</strong> {selected.customerNotes}</div>}
           </div>
           {history.length > 0 && (
-            <div style={{ marginTop: 12 }}>
+            <div>
               <h3>History</h3>
               <ul style={{ paddingLeft: 20 }}>
                 {history.map((h) => (
                   <li key={h.id} className="muted" style={{ fontSize: 13 }}>
-                    {h.createdAt} — {h.event} {h.fromStatus ? `${h.fromStatus} → ` : ""}{h.toStatus}
+                    {new Date(h.createdAt).toLocaleString()} — {h.event} {h.fromStatus ? `${h.fromStatus} → ` : ""}{h.toStatus}
                   </li>
                 ))}
               </ul>
             </div>
           )}
-          <div className="actions" style={{ marginTop: 12 }}>
+          <div className="actions">
             <button className="btn ghost small" onClick={() => setSelected(null)}>Close</button>
           </div>
         </section>

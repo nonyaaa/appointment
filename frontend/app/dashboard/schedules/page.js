@@ -24,8 +24,17 @@ export default function SchedulesPage() {
 
   useEffect(() => {
     if (!businessId) return;
-    api.get(`/businesses/${businessId}/staff`).then((r) => setStaffList(r.staff || [])).catch(() => {});
-    api.get(`/businesses/${businessId}/branches`).then((r) => setBranches(r.branches || [])).catch(() => {});
+    api.get(`/businesses/${businessId}/staff`).then((r) => {
+      const list = r.staff || [];
+      setStaffList(list);
+      if (list.length > 0) setStaffId((cur) => cur || list[0].id);
+    }).catch(() => {});
+    api.get(`/businesses/${businessId}/branches`).then((r) => {
+      const list = r.branches || [];
+      setBranches(list);
+      const active = list.find((b) => b.isActive) || list[0];
+      if (active) setBranchId((cur) => cur || active.id);
+    }).catch(() => {});
   }, [businessId]);
 
   async function load() {

@@ -106,37 +106,51 @@ export default function AccountPage() {
 
   if (!user) {
     return (
-      <main className="wrap" style={{ maxWidth: 460 }}>
-        <h1>My account</h1>
-        <p className="lede">Sign in to view your appointments.</p>
-        <form className="panel" onSubmit={signIn}>
-          <div className="field">
-            <label htmlFor="email">Email</label>
-            <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+      <main className="wrap auth-wrap">
+        <div className="auth-grid">
+          <div className="auth-art" style={{ backgroundImage: "url(/pics/tickets.jpg)" }}>
+            <div className="auth-art-text">
+              <span className="badge">My account</span>
+              <h1>Your bookings, all in one place.</h1>
+              <p>Sign in to see upcoming visits, past appointments and cancellations.</p>
+            </div>
           </div>
-          <div className="field">
-            <label htmlFor="password">Password</label>
-            <input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <div>
+            <h1>My account</h1>
+            <p className="lede">Sign in to view your appointments.</p>
+            <form className="panel" onSubmit={signIn}>
+              <div className="field">
+                <label htmlFor="email">Email</label>
+                <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+              </div>
+              <div className="field">
+                <label htmlFor="password">Password</label>
+                <input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+              </div>
+              {authError && <p className="error" role="alert">{authError}</p>}
+              <div className="actions">
+                <button className="btn" type="submit" disabled={authSubmitting}>{authSubmitting ? "Signing in..." : "Sign in"}</button>
+              </div>
+            </form>
+            <p className="muted" style={{ marginTop: 12 }}>
+              Booked as a guest? Use <a href="/manage">Manage booking</a> with your code and token.
+            </p>
           </div>
-          {authError && <p className="error" role="alert">{authError}</p>}
-          <div className="actions">
-            <button className="btn" type="submit" disabled={authSubmitting}>{authSubmitting ? "Signing in..." : "Sign in"}</button>
-          </div>
-        </form>
-        <p className="muted" style={{ marginTop: 12 }}>
-          Booked as a guest? Use <a href="/manage">Manage booking</a> with your code and token.
-        </p>
+        </div>
       </main>
     );
   }
 
   return (
     <main className="wrap">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+      <div className="page-hero" style={{ backgroundImage: "url(/pics/hospital.jpg)" }}>
         <div>
-          <h1>My account</h1>
-          <p className="lede">Welcome, {user.name || user.email}.</p>
+          <span className="badge">My account</span>
+          <h1>Welcome, {user.name || user.email}.</h1>
+          <p>Track and manage your appointments.</p>
         </div>
+      </div>
+      <div className="actions" style={{ justifyContent: "flex-end" }}>
         <button className="btn ghost small" onClick={signOut}>Sign out</button>
       </div>
 

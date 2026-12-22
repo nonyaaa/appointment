@@ -518,6 +518,19 @@ npm run db:seed
 - If `SEED_OWNER_EMAIL` and `SEED_OWNER_PASSWORD` are set, creates a verified demo owner and an OWNER membership for `SEED_OWNER_BUSINESS_NAME` (default `Demo Business`). Re-running does not duplicate the business. Passwords are hashed with Argon2id and never printed.
 - The seed script does not create branches, services, staff, or schedules.
 
+### Demo workspace data
+
+```bash
+npm run db:seed-demo
+```
+
+- Fills the demo owner (`demo@slotwise.local` by default, override with `DEMO_EMAIL`) with three published businesses: **Aurora Beauty Studio**, **WEXA Barbershop** and **City Care Clinic**.
+- Each business gets a branch, opening hours, services, staff with qualifications and working hours, sample appointments (today, upcoming, completed, cancelled, no-show) and walk-in queue tickets.
+- Safe to run more than once. Rows are matched by natural keys (business name, branch, service, staff, booking reference, ticket number) and refreshed in place. Nothing is deleted and no duplicates are created. Appointment dates stay close to today on every run.
+- Requires the demo account and categories to exist first:
+  - `npm run db:seed` with `SEED_OWNER_EMAIL=demo@slotwise.local` and `SEED_OWNER_PASSWORD=demo-password-123` in `.env` (or create the account in the app).
+- Demo login: `demo@slotwise.local` / `demo-password-123`.
+
 ## Project structure
 
 ```

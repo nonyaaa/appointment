@@ -5,18 +5,28 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { api, loginUser, logoutUser, fetchMe } from "../../lib/api";
 
-const NAV = [
-  { href: "/dashboard", label: "Overview" },
-  { href: "/dashboard/appointments", label: "Appointments" },
-  { href: "/dashboard/queue", label: "Queue" },
-  { href: "/dashboard/calendar", label: "Calendar" },
-  { href: "/dashboard/services", label: "Services" },
-  { href: "/dashboard/staff", label: "Staff" },
-  { href: "/dashboard/branches", label: "Branches" },
-  { href: "/dashboard/schedules", label: "Working hours" },
-  { href: "/dashboard/business", label: "Business profile" },
-  { href: "/dashboard/onboarding", label: "Onboarding" },
-  { href: "/dashboard/settings", label: "Settings" },
+const NAV_GROUPS = [
+  {
+    title: "Workspace",
+    items: [
+      { href: "/dashboard", label: "Overview", icon: "◫" },
+      { href: "/dashboard/appointments", label: "Appointments", icon: "▤" },
+      { href: "/dashboard/queue", label: "Queue", icon: "▶" },
+      { href: "/dashboard/calendar", label: "Calendar", icon: "▦" },
+      { href: "/dashboard/services", label: "Services", icon: "✂" },
+      { href: "/dashboard/staff", label: "Staff", icon: "☺" },
+    ],
+  },
+  {
+    title: "Configuration",
+    items: [
+      { href: "/dashboard/branches", label: "Branches", icon: "⌂" },
+      { href: "/dashboard/schedules", label: "Working hours", icon: "◷" },
+      { href: "/dashboard/business", label: "Business profile", icon: "▣" },
+      { href: "/dashboard/onboarding", label: "Onboarding", icon: "◎" },
+      { href: "/dashboard/settings", label: "Settings", icon: "⚙" },
+    ],
+  },
 ];
 
 export const BusinessContext = createContext(null);
@@ -34,6 +44,7 @@ export default function DashboardLayout({ children }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
+  const [bizLoading, setBizLoading] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -54,17 +65,23 @@ export default function DashboardLayout({ children }) {
   }, [user]);
 
   async function loadBusinesses() {
+    setBizLoading(true);
     try {
       const res = await api.get("/businesses");
       const list = res.businesses || [];
       setBusinesses(list);
-      if (list.length === 1) setBusinessId(list[0].id);
-      else {
+      if (list.length > 0) {
         const saved = typeof window !== "undefined" ? localStorage.getItem("slotwise-business-id") : null;
-        if (saved && list.some((b) => b.id === saved)) setBusinessId(saved);
+        const stillThere = saved && list.some((b) => b.id === saved);
+        setBusinessId(stillThere ? saved : list[0].id);
+      } else {
+        setBusinessId("");
       }
+      setError("");
     } catch (e) {
       setError(e.message);
+    } finally {
+      setBizLoading(false);
     }
   }
 
@@ -106,101 +123,187 @@ export default function DashboardLayout({ children }) {
 
   if (!user) {
     return (
-      <main className="wrap">
-        <h1>Staff sign in</h1>
-        <form className="panel" onSubmit={signIn}>
-          <div className="field">
-            <label htmlFor="email">Email</label>
-            <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+      <main className="wrap auth-wrap">
+        <div className="auth-grid">
+          <div className="auth-art" style={{ backgroundImage: "url(/pics/tickets.jpg)" }}>
+            <div className="auth-art-text">
+              <span className="badge">Slotwise workspace</span>
+              <h1>Run your whole day from one place.</h1>
+              <p>Appointments, walk-in queue, staff schedules and reminders — all in one dashboard.</p>
+            </div>
           </div>
-          <div className="field">
-            <label htmlFor="password">Password</label>
-            <input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <div>
+            <h1>Staff sign in</h1>
+            <p className="lede">Use the demo account demo@slotwise.local to explore a full workspace.</p>
+            <form className="panel" onSubmit={signIn}>
+              <div className="field">
+                <label htmlFor="email">Email</label>
+                <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+              </div>
+              <div className="field">
+                <label htmlFor="password">Password</label>
+                <input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+              </div>
+              {error && <p className="error" role="alert">{error}</p>}
+              <div className="actions">
+                <button className="btn" type="submit" disabled={loading}>{loading ? "Signing in..." : "Sign in"}</button>
+              </div>
+              <p className="muted" style={{ marginTop: 12 }}>
+                No account? <a href="/register">Create one</a>
+              </p>
+            </form>
           </div>
-          {error && <p className="error" role="alert">{error}</p>}
-          <div className="actions">
-            <button className="btn" type="submit" disabled={loading}>{loading ? "Signing in..." : "Sign in"}</button>
-          </div>
-          <p className="muted" style={{ marginTop: 12 }}>
-            No account? <a href="/register">Create one</a>
-          </p>
-        </form>
+        </div>
       </main>
     );
   }
 
   const selectedBusiness = businesses.find((b) => b.id === businessId);
-  const ctxValue = businessId ? { businessId, business: selectedBusiness, user, businesses, setBusinessId } : null;
+  const ctxValue = { businessId, business: selectedBusiness, user, businesses, setBusinessId, refreshBusinesses: loadBusinesses };
+  const fullName = user.name || user.email || "";
+  const initials = fullName
+    .split(/[\s@.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join("");
 
   return (
-    <div style={{ display: "flex", minHeight: "100vh" }}>
-      <aside
-        style={{
-          width: 240,
-          flex: "0 0 240px",
-          background: "var(--surface)",
-          borderRight: "1px solid var(--line)",
-          padding: 16,
-          position: "sticky",
-          top: 0,
-          height: "100vh",
-          overflowY: "auto",
-        }}
-      >
-        <div style={{ marginBottom: 16 }}>
-          <Link href="/" style={{ textDecoration: "none", color: "var(--fg)", fontWeight: 700, fontSize: 18 }}>
+    <div className="dash-shell">
+      <aside className="dash-sidebar">
+        <div className="dash-brand-row">
+          <Link href="/dashboard" className="dash-brand">
+            <span className="brand-mark" aria-hidden="true" />
             Slotwise
           </Link>
+          <Link href="/" className="dash-visit" title="Open public booking site">Public site ↗</Link>
         </div>
-        <div className="field" style={{ marginBottom: 12 }}>
+
+        <div className="dash-biz">
           <label htmlFor="biz">Business</label>
-          <select id="biz" value={businessId} onChange={(e) => setBusinessId(e.target.value)}>
-            <option value="">Select business</option>
-            {businesses.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
-            ))}
-          </select>
+          {businesses.length > 1 ? (
+            <select id="biz" value={businessId} onChange={(e) => setBusinessId(e.target.value)}>
+              {businesses.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+          ) : (
+            <div className="dash-biz-name">{selectedBusiness?.name || "No business yet"}</div>
+          )}
+          {selectedBusiness && (
+            <div className="dash-biz-meta">
+              {selectedBusiness.role} · {selectedBusiness.isPublished ? "Published" : "Draft"}
+            </div>
+          )}
         </div>
-        {selectedBusiness && (
-          <p className="muted" style={{ fontSize: 12, marginBottom: 12 }}>
-            {selectedBusiness.name} · {selectedBusiness.role}
-            {selectedBusiness.isPublished ? " · Published" : " · Draft"}
-          </p>
-        )}
-        <nav style={{ display: "grid", gap: 4 }}>
-          {NAV.map((item) => {
-            const active = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                style={{
-                  padding: "8px 12px",
-                  borderRadius: 8,
-                  textDecoration: "none",
-                  color: active ? "var(--accent)" : "var(--fg)",
-                  background: active ? "var(--accent-soft)" : "transparent",
-                  fontWeight: active ? 600 : 400,
-                  fontSize: 14,
-                }}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
+
+        <nav className="dash-nav">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.title} className="dash-nav-group">
+              <div className="dash-nav-title">{group.title}</div>
+              {group.items.map((item) => {
+                const active = pathname === item.href;
+                return (
+                  <Link key={item.href} href={item.href} className={`dash-link${active ? " active" : ""}`}>
+                    <span aria-hidden="true" className="dash-link-icon">{item.icon}</span>
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
-        <div style={{ marginTop: 24 }}>
-          <button className="btn ghost small" onClick={signOut} style={{ width: "100%" }}>Sign out</button>
+
+        <div className="dash-user">
+          <div className="dash-user-row">
+            <span className="avatar" aria-hidden="true">{initials || "U"}</span>
+            <div style={{ minWidth: 0 }}>
+              <div className="dash-user-name">{fullName}</div>
+              <div className="dash-user-email">{user.email}</div>
+            </div>
+          </div>
+          <button className="dash-signout" onClick={signOut}>Sign out</button>
         </div>
       </aside>
 
-      <main style={{ flex: 1, minWidth: 0, padding: 24 }}>
+      <main className="dash-main">
         {error && <p className="error" role="alert">{error}</p>}
-        {!businessId && businesses.length > 0 && (
-          <p className="empty">Select a business to continue.</p>
+        {bizLoading ? (
+          <p className="muted">Loading workspace...</p>
+        ) : businesses.length === 0 ? (
+          <CreateBusiness onCreated={loadBusinesses} />
+        ) : businessId ? (
+          <BusinessContext.Provider value={ctxValue}>{children}</BusinessContext.Provider>
+        ) : (
+          <p className="muted">Loading workspace...</p>
         )}
-        <BusinessContext.Provider value={ctxValue}>{children}</BusinessContext.Provider>
       </main>
+    </div>
+  );
+}
+
+function CreateBusiness({ onCreated }) {
+  const [categories, setCategories] = useState([]);
+  const [form, setForm] = useState({ name: "", categoryId: "", timezone: "Africa/Addis_Ababa" });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api.get("/categories").then((r) => setCategories(r.categories || [])).catch(() => {});
+  }, []);
+
+  async function submit(e) {
+    e.preventDefault();
+    setError("");
+    setSaving(true);
+    try {
+      const payload = { name: form.name, timezone: form.timezone };
+      if (form.categoryId) payload.categoryId = form.categoryId;
+      const res = await api.post("/businesses", payload);
+      const created = res.business || res;
+      try {
+        if (created?.id) localStorage.setItem("slotwise-business-id", created.id);
+      } catch {}
+      await onCreated();
+      window.location.href = "/dashboard/onboarding";
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="wrap" style={{ paddingBlock: 12 }}>
+      <div className="page-hero" style={{ backgroundImage: "url(/pics/aurora.jpg)" }}>
+        <div>
+          <span className="badge">Welcome to Slotwise</span>
+          <h1>Create your first business</h1>
+          <p>Add one basic detail now. You can set up branches, services, staff and working hours right after.</p>
+        </div>
+      </div>
+      <form className="panel" onSubmit={submit} style={{ maxWidth: 560 }}>
+        <div className="panel-head"><span className="step">Step 1</span><h2>Business details</h2></div>
+        <div className="field">
+          <label htmlFor="biz-name">Business name</label>
+          <input id="biz-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Aurora Beauty Studio" />
+        </div>
+        <div className="field">
+          <label htmlFor="biz-cat">Category</label>
+          <select id="biz-cat" value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
+            <option value="">Choose a category</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="biz-tz">Timezone</label>
+          <input id="biz-tz" required value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} />
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="actions">
+          <button className="btn" type="submit" disabled={saving}>{saving ? "Creating..." : "Create business"}</button>
+        </div>
+      </form>
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useBusiness } from "../layout";
 import { api } from "../../../lib/api";
+import { businessImage } from "../../../lib/images";
 
 export default function BusinessPage() {
   const ctx = useBusiness();
@@ -61,7 +62,13 @@ export default function BusinessPage() {
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
-      <h1>Business profile</h1>
+      <div className="page-hero" style={{ backgroundImage: `url(${businessImage(business?.name)})` }}>
+        <div>
+          <span className="badge">{business?.isPublished ? "Published" : "Draft"}</span>
+          <h1>{business?.name || "Business profile"}</h1>
+          <p>Update how your business appears and how bookings behave.</p>
+        </div>
+      </div>
       {error && <p className="error" role="alert">{error}</p>}
       <section className="panel">
         <form onSubmit={save} className="fields">
