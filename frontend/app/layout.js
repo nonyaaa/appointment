@@ -52,9 +52,11 @@ export default function RootLayout({ children }) {
               <Link href="/admin">Staff</Link>
               <Link href="/dashboard" className="nav-cta">Dashboard</Link>
               <ThemeToggle />
+            </nav>
+            <div className="top-right">
               <NotificationIcon />
               <UserMenu />
-            </nav>
+            </div>
           </div>
         </header>
         <div id="main-content" tabIndex={-1}>
