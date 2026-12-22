@@ -13,7 +13,7 @@ function initialsFor(nameOrEmail) {
     .join("") || "U";
 }
 
-export default function UserMenu() {
+export default function UserMenu({ hideAuthLinks = false } = {}) {
   const [user, setUser] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -68,6 +68,7 @@ export default function UserMenu() {
   }
 
   if (!user) {
+    if (hideAuthLinks) return null;
     return (
       <div className="user-menu auth-links">
         <Link href="/register" className="nav-signup">Sign up</Link>

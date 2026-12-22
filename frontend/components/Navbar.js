@@ -33,7 +33,7 @@ export default function Navbar() {
           <div className="top-right">
             <ThemeToggle />
             <NotificationIcon />
-            <UserMenu />
+            <UserMenu hideAuthLinks />
           </div>
         </div>
       </header>
