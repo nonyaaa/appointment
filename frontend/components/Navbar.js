@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { getSession } from "../lib/api";
 import ThemeToggle from "./ThemeToggle";
 import BackButton from "./BackButton";
 import UserMenu from "./UserMenu";
@@ -10,6 +12,16 @@ import NotificationIcon from "./NotificationIcon";
 export default function Navbar() {
   const pathname = usePathname() || "/";
   const isAdmin = pathname.startsWith("/admin");
+  const [loggedIn, setLoggedIn] = useState(false);
+
+  useEffect(() => {
+    function update() {
+      setLoggedIn(!!getSession().accessToken);
+    }
+    update();
+    window.addEventListener("slotwise-auth-changed", update);
+    return () => window.removeEventListener("slotwise-auth-changed", update);
+  }, []);
 
   if (isAdmin) {
     return (
@@ -32,7 +44,7 @@ export default function Navbar() {
           </div>
           <div className="top-right">
             <ThemeToggle />
-            <NotificationIcon />
+            {loggedIn && <NotificationIcon />}
             <UserMenu hideAuthLinks />
           </div>
         </div>
