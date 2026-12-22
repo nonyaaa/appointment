@@ -1408,9 +1408,30 @@ export default function BookingPage() {
             <Link href="/admin">Staff sign in</Link>
           </nav>
           <div className="ld-footer-contact">
-            <span>Contact us:</span>
-            <a href="tel:+15550102000">+1 555 010 2000</a>
-            <a href="mailto:support@qfromhome.com">support@qfromhome.com</a>
+            <span className="ld-footer-contact-label">Talk to us</span>
+            <a className="ld-contact-link" href="tel:+2519-10-20-30-40" aria-label="Call QfromHome at +2519-10-20-30-40">
+              <span className="ld-contact-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.63a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.85.29 1.73.5 2.63.62A2 2 0 0 1 22 16.92z" />
+                </svg>
+              </span>
+              <span>
+                <small>Call us</small>
+                <strong>+2519-10-20-30-40</strong>
+              </span>
+            </a>
+            <a className="ld-contact-link" href="mailto:support@qfromhome.com" aria-label="Email QfromHome at support@qfromhome.com">
+              <span className="ld-contact-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="5" width="18" height="14" rx="3" />
+                  <path d="m4 7 8 6 8-6" />
+                </svg>
+              </span>
+              <span>
+                <small>Email us</small>
+                <strong>support@qfromhome.com</strong>
+              </span>
+            </a>
           </div>
           <span className="ld-footer-note">QfromHome · Book your time, beautifully.</span>
         </div>

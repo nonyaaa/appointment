@@ -1684,6 +1684,68 @@ td { font-variant-numeric: tabular-nums; }
 .ld-footer-links { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .ld-footer-links a { color: var(--ld-fg); font-size: 13.5px; font-weight: 500; text-decoration: none; opacity: 0.82; }
 .ld-footer-links a:hover { opacity: 1; color: var(--ld-kicker); }
+.ld-footer-contact {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(100px, 0.55fr) repeat(2, minmax(220px, 1fr));
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--ld-line);
+  border-radius: 18px;
+  background: var(--ld-card);
+  box-shadow: 0 12px 30px rgba(8, 39, 45, 0.05);
+}
+.ld-footer-contact-label {
+  padding-left: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ld-kicker);
+}
+.ld-contact-link {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: var(--ld-fg);
+  text-decoration: none;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+.ld-contact-link:hover {
+  background: var(--ld-soft);
+  transform: translateY(-1px);
+}
+.ld-contact-icon {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--ld-soft);
+  color: var(--ld-kicker);
+}
+.ld-contact-icon svg { width: 18px; height: 18px; }
+.ld-contact-link small,
+.ld-contact-link strong { display: block; }
+.ld-contact-link small {
+  margin-bottom: 1px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--ld-muted);
+}
+.ld-contact-link strong {
+  overflow: hidden;
+  font-size: 13.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ld-footer-note { width: 100%; font-size: 12px; color: var(--ld-muted); opacity: 0.7; }
 
 /* Booking confirmation banner (no stock photo) */
@@ -1734,6 +1796,8 @@ td { font-variant-numeric: tabular-nums; }
   .ld-visit-grid { grid-template-columns: 1fr; }
   .ld-visit-card { min-height: 310px; }
   .ld-footer-links { margin-left: 0; }
+  .ld-footer-contact { grid-template-columns: 1fr 1fr; }
+  .ld-footer-contact-label { grid-column: 1 / -1; padding: 4px 4px 2px; }
 }
 @media (max-width: 560px) {
   .ld-hero { padding-inline: 18px; border-radius: 0 0 26px 26px; }
@@ -1752,6 +1816,8 @@ td { font-variant-numeric: tabular-nums; }
   .ld-cta { width: calc(100% - 24px); border-radius: 26px; }
   .ld-bento-accent h3 { max-width: none; }
   .ld-footer { padding-inline: 18px; }
+  .ld-footer-contact { grid-template-columns: 1fr; }
+  .ld-footer-contact-label { grid-column: auto; }
   .landing .org-grid { grid-template-columns: 1fr; }
 }
 
