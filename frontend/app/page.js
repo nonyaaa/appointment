@@ -1194,17 +1194,6 @@ export default function BookingPage() {
               </button>
             ))}
           </div>
-          <div className="ld-side-divider" />
-          <nav className="ld-side-links" aria-label="On this page">
-            <a href="#how-it-works">How it works</a>
-            <a href="#features">Features</a>
-            <a href="#visit-types">Visit types</a>
-          </nav>
-          <div className="ld-side-divider" />
-          <div className="ld-side-links">
-            <Link href="/account">My account</Link>
-            <Link href="/dashboard">Staff dashboard</Link>
-          </div>
           <p className="ld-side-note">Browse freely. Sign in when you are ready to book.</p>
         </aside>
 
@@ -1413,10 +1402,16 @@ export default function BookingPage() {
           <p>One calm place for appointments, queues and reminders.</p>
           <nav className="ld-footer-links" aria-label="Footer">
             <a href="#browse">Browse</a>
-            <Link href="/account">My account</Link>
-            <Link href="/dashboard">Staff dashboard</Link>
+            <a href="#how-it-works">How it works</a>
+            <a href="#features">Features</a>
+            <a href="#visit-types">Visit types</a>
             <Link href="/admin">Staff sign in</Link>
           </nav>
+          <div className="ld-footer-contact">
+            <span>Contact us:</span>
+            <a href="tel:+15550102000">+1 555 010 2000</a>
+            <a href="mailto:support@qfromhome.com">support@qfromhome.com</a>
+          </div>
           <span className="ld-footer-note">QfromHome · Book your time, beautifully.</span>
         </div>
       </footer>
