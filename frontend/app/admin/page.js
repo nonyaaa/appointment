@@ -65,6 +65,7 @@ export default function PlatformAdminPage() {
       setUser(me);
       const pa = await api.get("/platform/me");
       setPlatformAdmin(pa);
+      try { window.dispatchEvent(new Event("slotwise-auth-changed")); } catch {}
     } catch (err) {
       setError(err.message || "Sign in failed.");
       await logoutUser().catch(() => {});
@@ -77,6 +78,7 @@ export default function PlatformAdminPage() {
 
   async function signOut() {
     await logoutUser();
+    try { window.dispatchEvent(new Event("slotwise-auth-changed")); } catch {}
     setUser(null);
     setPlatformAdmin(null);
     setOverview(null);
