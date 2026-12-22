@@ -24,6 +24,7 @@ import { PlatformPermissions } from '../common/decorators/platform-permissions.d
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser, RequestWithContext } from '../common/http/request-context.js';
 import { PlatformService } from './platform.service.js';
+import { ApiError } from '../common/errors/api-error.js';
 import { PlatformAuditService } from './platform-audit.service.js';
 import { SuspendDto } from './dto/suspend.dto.js';
 import { CreatePlatformAdminDto } from './dto/create-platform-admin.dto.js';
@@ -256,6 +257,7 @@ export class PlatformController {
     @Body() dto: CreatePlatformAdminDto,
     @Req() request: RequestWithContext,
   ) {
+    if (request.platformAdmin?.role !== 'SUPER_ADMIN') throw new ApiError(403, 'FORBIDDEN', 'Super administrator access required.');
     const result = await this.platform.createAdmin(dto, user.id);
     await this.audit.record({
       actorUserId: user.id,
@@ -278,6 +280,7 @@ export class PlatformController {
     @Body() dto: UpdatePlatformAdminDto,
     @Req() request: RequestWithContext,
   ) {
+    if (request.platformAdmin?.role !== 'SUPER_ADMIN') throw new ApiError(403, 'FORBIDDEN', 'Super administrator access required.');
     const result = await this.platform.updateAdmin(id, dto, user.id);
     await this.audit.record({
       actorUserId: user.id,
@@ -299,6 +302,7 @@ export class PlatformController {
     @Param('id', ParseUUIDPipe) id: string,
     @Req() request: RequestWithContext,
   ) {
+    if (request.platformAdmin?.role !== 'SUPER_ADMIN') throw new ApiError(403, 'FORBIDDEN', 'Super administrator access required.');
     const result = await this.platform.removeAdmin(id, user.id);
     await this.audit.record({
       actorUserId: user.id,

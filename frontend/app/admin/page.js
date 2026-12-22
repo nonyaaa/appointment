@@ -14,6 +14,16 @@ const PERMISSIONS = [
   "AUDIT_READ",
 ];
 
+const PERMISSION_LABELS = {
+  OVERVIEW_READ: "View platform overview",
+  BUSINESSES_READ: "View businesses",
+  BUSINESSES_MANAGE: "Edit businesses (suspend, publish)",
+  USERS_READ: "View users",
+  USERS_MANAGE: "Edit users (suspend, reactivate)",
+  ADMINS_MANAGE: "Add, edit, and remove administrators",
+  AUDIT_READ: "View audit logs",
+};
+
 export default function PlatformAdminPage() {
   const [user, setUser] = useState(null);
   const [platformAdmin, setPlatformAdmin] = useState(null);
@@ -37,6 +47,7 @@ export default function PlatformAdminPage() {
     permissions: [...PERMISSIONS],
   });
   const [editingAdmin, setEditingAdmin] = useState(null);
+  const [makeSuperAdminId, setMakeSuperAdminId] = useState("");
   const [editForm, setEditForm] = useState({
     name: "",
     role: "ADMIN",
@@ -223,6 +234,19 @@ export default function PlatformAdminPage() {
     }
   }
 
+  async function makeSuperAdmin() {
+    if (!makeSuperAdminId) return;
+    if (!window.confirm("Make this administrator a super admin?")) return;
+    setError("");
+    try {
+      await api.patch(`/platform/admins/${makeSuperAdminId}`, { role: "SUPER_ADMIN" });
+      setMakeSuperAdminId("");
+      await loadAdmins();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
   function togglePermission(formSetter, permission) {
     formSetter((prev) => {
       const set = new Set(prev.permissions);
@@ -254,6 +278,8 @@ export default function PlatformAdminPage() {
       </main>
     );
   }
+
+  const isSuperAdmin = platformAdmin?.role === "SUPER_ADMIN";
 
   const navItems = [
     { key: "overview", label: "Dashboard / Overview" },
@@ -406,7 +432,9 @@ export default function PlatformAdminPage() {
 
           {tab === "admins" && (
             <section className="panel">
-              <h3>Add administrator</h3>
+              {isSuperAdmin && (
+                <>
+                  <h3>Add administrator</h3>
               <form className="panel" onSubmit={createAdmin} style={{ marginBottom: 16 }}>
                 <div className="field">
                   <label>Email</label>
@@ -438,7 +466,7 @@ export default function PlatformAdminPage() {
                             checked={adminForm.permissions.includes(p)}
                             onChange={() => togglePermission(setAdminForm, p)}
                           />
-                          {p}
+                          {PERMISSION_LABELS[p]}
                         </label>
                       ))}
                     </div>
@@ -448,8 +476,10 @@ export default function PlatformAdminPage() {
                   <button className="btn" type="submit">Add admin</button>
                 </div>
               </form>
+              </>
+              )}
 
-              {editingAdmin && (
+              {isSuperAdmin && editingAdmin && (
                 <form className="panel" onSubmit={saveEditAdmin} style={{ marginBottom: 16 }}>
                   <h3>Edit: {editingAdmin.email}</h3>
                   <div className="field">
@@ -478,7 +508,7 @@ export default function PlatformAdminPage() {
                               checked={editForm.permissions.includes(p)}
                               onChange={() => togglePermission(setEditForm, p)}
                             />
-                            {p}
+                            {PERMISSION_LABELS[p]}
                           </label>
                         ))}
                       </div>
@@ -513,16 +543,38 @@ export default function PlatformAdminPage() {
                         <td style={{ fontSize: 12 }}>{a.permissions.join(", ")}</td>
                         <td>{a.suspended ? <span className="badge cancelled">suspended</span> : <span className="badge confirmed">active</span>}</td>
                         <td>
-                          <div className="actions">
-                            <button className="btn ghost small" onClick={() => startEditAdmin(a)}>Edit</button>
-                            <button className="btn ghost small" onClick={() => removeAdmin(a.id)}>Remove</button>
-                          </div>
+                          {isSuperAdmin && (
+                            <div className="actions">
+                              <button className="btn ghost small" onClick={() => startEditAdmin(a)}>Edit</button>
+                              <button className="btn ghost small" onClick={() => removeAdmin(a.id)}>Remove</button>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+
+              {isSuperAdmin && (
+                <div className="panel" style={{ marginTop: 16 }}>
+                  <h3>Make someone a super admin</h3>
+                  <p className="muted">A super admin can do everything and manage other admins.</p>
+                  <div className="actions">
+                    <select value={makeSuperAdminId} onChange={(e) => setMakeSuperAdminId(e.target.value)}>
+                      <option value="">Select an administrator</option>
+                      {(admins?.admins || [])
+                        .filter((a) => a.role !== "SUPER_ADMIN")
+                        .map((a) => (
+                          <option key={a.id} value={a.id}>{a.name || a.email}</option>
+                        ))}
+                    </select>
+                    <button className="btn" type="button" onClick={makeSuperAdmin} disabled={!makeSuperAdminId}>
+                      Make super admin
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
           )}
 
