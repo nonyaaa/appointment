@@ -89,7 +89,7 @@ export default function UserMenu({ hideAuthLinks = false } = {}) {
     try {
       window.dispatchEvent(new Event("slotwise-auth-changed"));
     } catch {}
-    window.location.href = "/";
+    window.location.href = window.location.pathname.startsWith("/admin") ? "/admin" : "/";
   }
 
   return (

@@ -82,6 +82,8 @@ export default function PlatformAdminPage() {
     try { window.dispatchEvent(new Event("slotwise-auth-changed")); } catch {}
     setUser(null);
     setPlatformAdmin(null);
+    window.location.href = "/admin";
+    setPlatformAdmin(null);
     setOverview(null);
     setBusinesses(null);
     setUsers(null);
