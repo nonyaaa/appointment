@@ -11,31 +11,78 @@ import {
   getSession,
   toISODate,
 } from "../lib/api";
-import { IMAGES } from "../lib/images";
+import Link from "next/link";
+import { CalendarArt, ClinicArt, QueueArt, ReminderArt, SalonArt, SpaArt } from "../components/LandingArt";
 
 const DRAFT_KEY = "slotwise-booking-draft";
-const FEATURES = [
+const MARQUEE = [
+  "Barbershops",
+  "Beauty studios",
+  "Clinics",
+  "Dental care",
+  "Spas & wellness",
+  "Fitness",
+  "Auto care",
+  "Professional services",
+  "Tutoring",
+  "Walk-in queues",
+];
+const HOW_STEPS = [
   {
-    title: "Book in a few taps",
-    text: "Pick a company, branch and service, then choose a live time slot that fits your day.",
-    image: IMAGES.choosingPad,
+    no: "01",
+    icon: "search",
+    title: "Find your place",
+    text: "Search by name, service or area. Compare branches and see today's hours at a glance.",
   },
   {
-    title: "Join the walk-in queue",
-    text: "Get a ticket number and follow your position and estimated wait from your phone.",
-    image: IMAGES.patientQueue,
+    no: "02",
+    icon: "calendar",
+    title: "Tap an open time",
+    text: "Pick a service, then a day and time. Open slots come straight from the branch schedule.",
   },
   {
-    title: "Clear status screens",
-    text: "Reception screens show who is being served next, without sharing personal details.",
-    image: IMAGES.hospitalChina,
-  },
-  {
-    title: "Reminders and updates",
-    text: "Get booking confirmations, changes and reminders by email before your visit.",
-    image: IMAGES.tickets,
+    no: "03",
+    icon: "check",
+    title: "Arrive and relax",
+    text: "Get your booking code and an email reminder before the visit. Change plans any time from your account.",
   },
 ];
+
+function StepIcon({ name }) {
+  const props = {
+    width: 22,
+    height: 22,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    "aria-hidden": "true",
+  };
+  if (name === "search") {
+    return (
+      <svg {...props}>
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.4-3.4" />
+      </svg>
+    );
+  }
+  if (name === "calendar") {
+    return (
+      <svg {...props}>
+        <rect x="3" y="5" width="18" height="16" rx="3" />
+        <path d="M8 3v4M16 3v4M3 10h18" />
+        <path d="m9 15 2 2 4-4" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...props}>
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+  );
+}
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** Backend opening hours use ISO weekdays: 1 = Monday ... 7 = Sunday. */
@@ -581,7 +628,7 @@ export default function BookingPage() {
     return (
       <main className="wrap">
         <section className="panel confirm booking-confirm" aria-live="polite">
-          <div className="confirm-banner" style={{ backgroundImage: `url(${IMAGES.tickets})` }}>
+          <div className="confirm-banner ld-confirm-banner">
             <span className="badge confirmed">Confirmed</span>
           </div>
           <h1>You are booked, {String(confirmed.name || "there").split(" ")[0]}.</h1>
@@ -1020,71 +1067,156 @@ export default function BookingPage() {
   }
 
   return (
-    <main>
-      <section className="hero hero-photo" style={{ backgroundImage: `url(${IMAGES.aurora})` }}>
-        <div className="hero-content">
-          <span className="pill">Slotwise · Booking made simple</span>
-          <h1>Book an appointment in minutes</h1>
-          <p>Discover top companies, pick a service and time that suits you, and get instant email confirmation.</p>
-          <div className="badge-row">
-            <span className="pill">⚡ Instant booking</span>
-            <span className="pill">📅 Live availability</span>
-            <span className="pill">🎟️ Walk-in queue tickets</span>
-            <span className="pill">✉️ Email reminders</span>
-          </div>
-          <div className="actions" style={{ marginTop: 18 }}>
-            <a className="btn light" href="#browse">Browse companies</a>
-            <a className="btn ghost-light" href="/dashboard">Staff dashboard</a>
-          </div>
+    <main className="landing">
+      <section className="ld-hero">
+        <div className="ld-aurora" aria-hidden="true">
+          <span className="ld-blob ld-blob-a" />
+          <span className="ld-blob ld-blob-b" />
+          <span className="ld-blob ld-blob-c" />
+          <span className="ld-grid" />
         </div>
-      </section>
+        <div className="ld-hero-inner">
+          <div className="ld-hero-copy">
+            <span className="ld-eyebrow"><span className="ld-pulse" aria-hidden="true" />Slotwise · Booking made simple</span>
+            <h1 className="ld-title">
+              Your time,
+              <br />
+              <em>beautifully</em> booked.
+            </h1>
+            <p className="ld-lede">
+              Find a great place near you, choose a live time that fits your day, and get confirmed in seconds. Walk-in queue tickets are built in too.
+            </p>
+            <div className="ld-hero-cta">
+              <a className="ld-btn ld-btn-primary" href="#browse">Find a time <span aria-hidden="true">→</span></a>
+              <a className="ld-btn ld-btn-ghost" href="/dashboard">Staff dashboard</a>
+            </div>
+            <ul className="ld-hero-points">
+              <li>Live availability</li>
+              <li>Email reminders</li>
+              <li>Walk-in queue tickets</li>
+            </ul>
+          </div>
 
-      <section className="wrap" style={{ paddingBlock: "8px 0" }}>
-        <div className="feature-grid">
-          {FEATURES.map((f) => (
-            <article key={f.title} className="feature-card">
-              <div className="feature-img" style={{ backgroundImage: `url(${f.image})` }} />
-              <div className="feature-body">
-                <h3>{f.title}</h3>
-                <p className="muted">{f.text}</p>
+          <div className="ld-demo" aria-hidden="true">
+            <span className="ld-demo-ring ld-demo-ring-1" />
+            <span className="ld-demo-ring ld-demo-ring-2" />
+            <div className="ld-demo-card">
+              <div className="ld-demo-top">
+                <span className="ld-demo-brand"><span className="ld-demo-dot" />Slotwise</span>
+                <span className="ld-demo-step">Step 3 of 4</span>
               </div>
-            </article>
-          ))}
+              <div className="ld-demo-service">
+                <span className="ld-demo-thumb">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v5l3 2" />
+                  </svg>
+                </span>
+                <div>
+                  <strong>Fade Cut</strong>
+                  <span>30 min · $12 · Any available staff</span>
+                </div>
+              </div>
+              <div className="ld-demo-label">Pick a day</div>
+              <div className="ld-demo-days">
+                {[["Mo", "22", true], ["Tu", "23", false], ["We", "24", true], ["Th", "25", false], ["Fr", "26", true], ["Sa", "27", true], ["Su", "28", false]].map(([d, n, open], i) => (
+                  <span key={d} className={`ld-demo-day${i === 2 ? " is-on" : ""}${open ? " is-open" : ""}`}>
+                    <small>{d}</small>
+                    <b>{n}</b>
+                    {open && <i />}
+                  </span>
+                ))}
+              </div>
+              <div className="ld-demo-label">Open times</div>
+              <div className="ld-demo-slots">
+                {["9:00 AM", "9:30 AM", "10:15 AM", "11:00 AM", "11:30 AM", "1:00 PM"].map((t) => (
+                  <span key={t} className={`ld-demo-slot${t === "10:15 AM" ? " is-on" : ""}`}>{t}</span>
+                ))}
+              </div>
+              <div className="ld-demo-confirm">Confirm appointment <span aria-hidden="true">→</span></div>
+            </div>
+            <div className="ld-float ld-float-a">
+              <span className="ld-float-ico">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+              </span>
+              <div>
+                <strong>Booking confirmed</strong>
+                <span>Wednesday · 10:15 AM</span>
+              </div>
+            </div>
+            <div className="ld-float ld-float-b">
+              <span className="ld-float-label">Walk-in queue</span>
+              <strong>Ticket #12</strong>
+              <span>3 ahead · about 15 min</span>
+            </div>
+          </div>
         </div>
       </section>
 
-      <div className="wrap" id="browse">
-        <div>
-          <h2 style={{ fontSize: 26 }}>Browse companies</h2>
-          <p className="lede">Choose a category or search by company, service or area, then pick a company to see live appointment times.</p>
-          <p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
-            Browse without an account. Sign in or create an account when you are ready to book.
-          </p>
-        </div>
-
-        <div className="chip-row" role="group" aria-label="Categories">
-          <button
-            type="button"
-            className="chip"
-            aria-pressed={!selectedCategory}
-            onClick={() => chooseCategory(null)}
-          >
-            All companies
-          </button>
-          {categories.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              className="chip"
-              aria-pressed={selectedCategory?.id === c.id}
-              onClick={() => chooseCategory(c)}
-            >
-              {c.name}
-            </button>
+      <div className="ld-marquee" aria-hidden="true">
+        <div className="ld-marquee-track">
+          {[0, 1].map((dup) => (
+            <div className="ld-marquee-group" key={dup}>
+              {MARQUEE.map((item) => (
+                <span key={`${dup}-${item}`}>{item}<i /></span>
+              ))}
+            </div>
           ))}
         </div>
+      </div>
 
-        <section className="panel discovery-search">
+      <div className="wrap ld-browse" id="browse">
+        <aside className="sidebar ld-side" aria-label="Browse options">
+          <div className="ld-side-head">
+            <span className="ld-side-kicker">Browse</span>
+            <strong>Choose a category</strong>
+          </div>
+          <div className="sidebar-list ld-side-list" role="group" aria-label="Categories">
+            <button
+              type="button"
+              className="sidebar-item ld-side-item"
+              aria-pressed={!selectedCategory}
+              onClick={() => chooseCategory(null)}
+            >
+              All companies
+            </button>
+            {categories.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className="sidebar-item ld-side-item"
+                aria-pressed={selectedCategory?.id === c.id}
+                onClick={() => chooseCategory(c)}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+          <div className="ld-side-divider" />
+          <nav className="ld-side-links" aria-label="On this page">
+            <a href="#how-it-works">How it works</a>
+            <a href="#features">Features</a>
+            <a href="#visit-types">Visit types</a>
+          </nav>
+          <div className="ld-side-divider" />
+          <div className="ld-side-links">
+            <Link href="/account">My account</Link>
+            <Link href="/dashboard">Staff dashboard</Link>
+          </div>
+          <p className="ld-side-note">Browse freely. Sign in when you are ready to book.</p>
+        </aside>
+
+        <div className="ld-browse-main">
+          <div className="ld-browse-head">
+            <span className="ld-kicker">Browse</span>
+            <h2 className="ld-h2">Find your next <em>appointment.</em></h2>
+            <p className="lede">Choose a category or search by company, service or area, then pick a company to see live appointment times.</p>
+            <p className="ld-small">Browse without an account. Sign in or create an account when you are ready to book.</p>
+          </div>
+
+        <section className="panel discovery-search ld-search">
           <div className="field">
             <label htmlFor="business-search">Search companies</label>
             <div className="search-row">
@@ -1172,28 +1304,122 @@ export default function BookingPage() {
             </div>
           )}
         </section>
-
-        <section>
-          <div className="section-head">
-            <span className="step">Made for every service business</span>
-            <h2>One booking flow, many kinds of visits</h2>
-          </div>
-          <div className="gallery-strip">
-            <div className="gallery-item">
-              <div className="gallery-img" style={{ backgroundImage: `url(${IMAGES.barber})` }} />
-              <div className="gallery-caption"><strong>Barbershops &amp; salons</strong><span className="muted">Cuts, colour, grooming and styling</span></div>
-            </div>
-            <div className="gallery-item">
-              <div className="gallery-img" style={{ backgroundImage: `url(${IMAGES.hospital})` }} />
-              <div className="gallery-caption"><strong>Clinics &amp; practices</strong><span className="muted">Consultations, check-ups and therapy</span></div>
-            </div>
-            <div className="gallery-item">
-              <div className="gallery-img" style={{ backgroundImage: `url(${IMAGES.aurora})` }} />
-              <div className="gallery-caption"><strong>Spas &amp; wellness</strong><span className="muted">Massage, nails and self-care visits</span></div>
-            </div>
-          </div>
-        </section>
+        </div>
       </div>
+
+      <section className="ld-section ld-how" id="how-it-works">
+        <div className="ld-section-head">
+          <span className="ld-kicker">How it works</span>
+          <h2 className="ld-h2">From <em>“maybe later”</em> to <em>“booked”</em> in three steps.</h2>
+        </div>
+        <ol className="ld-steps">
+          {HOW_STEPS.map((s) => (
+            <li key={s.no} className="ld-step">
+              <div className="ld-step-top">
+                <span className="ld-step-icon"><StepIcon name={s.icon} /></span>
+                <span className="ld-step-no" aria-hidden="true">{s.no}</span>
+              </div>
+              <h3>{s.title}</h3>
+              <p>{s.text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="ld-section ld-bento-wrap" id="features">
+        <div className="ld-section-head">
+          <span className="ld-kicker">Everything in one place</span>
+          <h2 className="ld-h2">Built for the way visits <em>really</em> happen.</h2>
+        </div>
+        <div className="ld-bento">
+          <article className="ld-bento-card ld-bento-wide">
+            <div className="ld-bento-copy">
+              <span className="ld-tag">Live availability</span>
+              <h3>Open times that are actually open</h3>
+              <p>Slots come straight from each branch schedule, so what you see is what you can book.</p>
+            </div>
+            <div className="ld-bento-art"><CalendarArt /></div>
+          </article>
+          <article className="ld-bento-card">
+            <div className="ld-bento-copy">
+              <span className="ld-tag">Walk-in queue</span>
+              <h3>Wait without standing in line</h3>
+              <p>Take a ticket, then follow your place and wait time from your phone.</p>
+            </div>
+            <div className="ld-bento-art"><QueueArt /></div>
+          </article>
+          <article className="ld-bento-card">
+            <div className="ld-bento-copy">
+              <span className="ld-tag">Reminders</span>
+              <h3>Never miss a visit</h3>
+              <p>Booking confirmations, changes and reminders arrive by email before you go.</p>
+            </div>
+            <div className="ld-bento-art"><ReminderArt /></div>
+          </article>
+          <article className="ld-bento-card ld-bento-accent">
+            <span className="ld-tag ld-tag-on-dark">Your account</span>
+            <h3>Every booking and queue ticket in <em>one tidy list.</em></h3>
+            <p>Reschedule, cancel or check your place in line from any device.</p>
+            <Link className="ld-textlink" href="/account">Open my account <span aria-hidden="true">→</span></Link>
+          </article>
+        </div>
+      </section>
+
+      <section className="ld-section ld-visits" id="visit-types">
+        <div className="ld-section-head">
+          <span className="ld-kicker">Made for every service business</span>
+          <h2 className="ld-h2">One booking flow, <em>many kinds</em> of visits.</h2>
+        </div>
+        <div className="ld-visit-grid">
+          <article className="ld-visit-card">
+            <div className="ld-visit-art"><SalonArt /></div>
+            <div className="ld-visit-body">
+              <span className="ld-visit-no" aria-hidden="true">01</span>
+              <h3>Barbershops &amp; salons</h3>
+              <p>Cuts, colour, grooming and styling.</p>
+            </div>
+          </article>
+          <article className="ld-visit-card">
+            <div className="ld-visit-art"><ClinicArt /></div>
+            <div className="ld-visit-body">
+              <span className="ld-visit-no" aria-hidden="true">02</span>
+              <h3>Clinics &amp; practices</h3>
+              <p>Consultations, check-ups and therapy.</p>
+            </div>
+          </article>
+          <article className="ld-visit-card">
+            <div className="ld-visit-art"><SpaArt /></div>
+            <div className="ld-visit-body">
+              <span className="ld-visit-no" aria-hidden="true">03</span>
+              <h3>Spas &amp; wellness</h3>
+              <p>Massage, nails and self-care visits.</p>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section className="ld-cta">
+        <h2>Your next appointment is <em>waiting.</em></h2>
+        <p>Browse without an account. Sign in when you are ready to book.</p>
+        <div className="ld-hero-cta ld-cta-actions">
+          <a className="ld-btn ld-btn-primary" href="#browse">Browse companies <span aria-hidden="true">→</span></a>
+          <Link className="ld-btn ld-btn-ghost" href="/register">Create an account</Link>
+        </div>
+      </section>
+
+      <footer className="ld-footer">
+        <div className="ld-footer-inner">
+          <Link href="/" className="ld-footer-brand"><span className="brand-mark" aria-hidden="true" />Slotwise</Link>
+          <p>One calm place for appointments, queues and reminders.</p>
+          <nav className="ld-footer-links" aria-label="Footer">
+            <a href="#browse">Browse</a>
+            <Link href="/account">My account</Link>
+            <Link href="/dashboard">Staff dashboard</Link>
+            <Link href="/admin">Staff sign in</Link>
+          </nav>
+          <span className="ld-footer-note">Slotwise · Book your time, beautifully.</span>
+        </div>
+      </footer>
     </main>
   );
 }
