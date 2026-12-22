@@ -109,24 +109,17 @@ export default function UserMenu({ hideAuthLinks = false } = {}) {
       {open && (
         <div className="user-dropdown" role="menu">
           <Link
-            href={isAdmin ? "/admin/account" : "/account"}
-            role="menuitem"
-            onClick={() => {
-              setOpen(false);
-            }}
-          >
-            My account
-          </Link>
-          <Link
             href={isAdmin ? "/admin/account" : "/account?tab=profile"}
             role="menuitem"
-            onClick={() => {
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
               setOpen(false);
             }}
           >
             Edit profile
           </Link>
-          <button type="button" role="menuitem" onClick={handleLogout}>Log out</button>
+          <button type="button" role="menuitem" onMouseDown={(e) => e.stopPropagation()} onClick={handleLogout}>Log out</button>
         </div>
       )}
     </div>

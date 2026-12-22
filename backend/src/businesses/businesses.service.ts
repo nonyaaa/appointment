@@ -380,6 +380,8 @@ export class BusinessesService {
       appointmentReminderMinutes: business.appointmentReminderMinutes,
       publishedAt: business.publishedAt ? business.publishedAt.toISOString() : null,
       isPublished: business.publishedAt !== null,
+      rejectedAt: business.rejectedAt ? business.rejectedAt.toISOString() : null,
+      rejectedReason: business.rejectedReason ?? null,
       role,
       createdAt: business.createdAt.toISOString(),
       updatedAt: business.updatedAt.toISOString(),

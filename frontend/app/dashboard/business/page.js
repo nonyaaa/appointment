@@ -96,6 +96,7 @@ export default function BusinessPage() {
           <div className="panel-head"><span className="step">Info</span><h2>Current</h2></div>
           <div>Slug: {business.slug}</div>
           <div>Published: {business.isPublished ? "Yes" : "No"}</div>
+          {business?.rejectedReason && <div>Rejection reason: {business.rejectedReason}</div>}
           <div>Role: {business.role}</div>
         </section>
       )}

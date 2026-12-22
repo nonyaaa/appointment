@@ -215,6 +215,8 @@ model Business {
   publishedAt             DateTime?               @map("published_at") @db.Timestamptz(3)
   suspendedAt             DateTime?               @map("suspended_at") @db.Timestamptz(3)
   suspendedReason         String?                 @map("suspended_reason") @db.VarChar(500)
+  rejectedAt              DateTime?               @map("rejected_at") @db.Timestamptz(3)
+  rejectedReason          String?                 @map("rejected_reason") @db.VarChar(500)
   createdByUserId         String                  @map("created_by_user_id") @db.Uuid
   createdAt               DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)

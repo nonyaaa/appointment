@@ -161,6 +161,28 @@ export class PlatformController {
     return result;
   }
 
+  @Post('businesses/:id/reject')
+  @PlatformPermissions('BUSINESSES_MANAGE')
+  @ApiOperation({ summary: 'Reject a business publishing request with a reason.' })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  async rejectBusiness(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SuspendDto,
+    @Req() request: RequestWithContext,
+  ) {
+    const result = await this.platform.rejectBusiness(id, dto.reason, user.id);
+    await this.audit.record({
+      actorUserId: user.id,
+      action: 'BUSINESS_REJECTED',
+      entityType: 'Business',
+      entityId: id,
+      metadata: { reason: dto.reason ?? null },
+      meta: extractRequestMeta(request),
+    });
+    return result;
+  }
+
   @Get('users')
   @PlatformPermissions('USERS_READ')
   @ApiOperation({ summary: 'User directory.' })

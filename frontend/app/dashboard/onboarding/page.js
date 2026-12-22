@@ -61,6 +61,7 @@ export default function OnboardingPage() {
       <section className="panel">
         <div className="panel-head"><span className="step">Status</span><h2>Publishing status</h2></div>
         <div>{business?.isPublished ? "Published" : "Draft"}</div>
+        {business?.rejectedReason && <p className="error" role="alert">Publishing rejected: {business.rejectedReason}</p>}
         <div className="actions" style={{ marginTop: 8 }}>
           <button className="btn" onClick={publish} disabled={loading || readiness?.ready === false}>
             {loading ? "Working..." : "Publish"}

@@ -97,6 +97,8 @@ export class PlatformService {
           publishedAt: true,
           suspendedAt: true,
           suspendedReason: true,
+          rejectedAt: true,
+          rejectedReason: true,
           createdAt: true,
           updatedAt: true,
           createdByUserId: true,
@@ -120,6 +122,9 @@ export class PlatformService {
         suspended: !!b.suspendedAt,
         suspendedAt: b.suspendedAt?.toISOString() ?? null,
         suspendedReason: b.suspendedReason,
+        rejected: !!b.rejectedAt,
+        rejectedAt: b.rejectedAt?.toISOString() ?? null,
+        rejectedReason: b.rejectedReason,
         registrationDate: b.createdAt.toISOString(),
         createdAt: b.createdAt.toISOString(),
         createdBy: b.createdBy,
@@ -143,6 +148,8 @@ export class PlatformService {
         publishedAt: true,
         suspendedAt: true,
         suspendedReason: true,
+        rejectedAt: true,
+        rejectedReason: true,
         createdAt: true,
         updatedAt: true,
         createdBy: { select: { id: true, email: true, name: true } },
@@ -171,6 +178,9 @@ export class PlatformService {
       suspended: !!business.suspendedAt,
       suspendedAt: business.suspendedAt?.toISOString() ?? null,
       suspendedReason: business.suspendedReason,
+      rejected: !!business.rejectedAt,
+      rejectedAt: business.rejectedAt?.toISOString() ?? null,
+      rejectedReason: business.rejectedReason,
       registrationDate: business.createdAt.toISOString(),
       createdAt: business.createdAt.toISOString(),
       updatedAt: business.updatedAt.toISOString(),
@@ -212,8 +222,20 @@ export class PlatformService {
     if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Business not found.');
     return this.prisma.business.update({
       where: { id },
-      data: { publishedAt: published ? new Date() : null },
-      select: { id: true, publishedAt: true },
+      data: published
+        ? { publishedAt: new Date(), rejectedAt: null, rejectedReason: null }
+        : { publishedAt: null },
+      select: { id: true, publishedAt: true, rejectedAt: true, rejectedReason: true },
+    });
+  }
+
+  async rejectBusiness(id: string, reason: string | undefined, actorUserId: string) {
+    const existing = await this.prisma.business.findUnique({ where: { id }, select: { id: true } });
+    if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Business not found.');
+    return this.prisma.business.update({
+      where: { id },
+      data: { publishedAt: null, rejectedAt: new Date(), rejectedReason: reason ?? null },
+      select: { id: true, publishedAt: true, rejectedAt: true, rejectedReason: true },
     });
   }
 

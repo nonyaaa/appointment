@@ -50,6 +50,12 @@ export class BusinessResponseDto {
   @ApiProperty({ description: 'True when publishedAt is set.' })
   isPublished!: boolean;
 
+  @ApiProperty({ format: 'date-time', nullable: true, type: String, description: 'Null unless the business was rejected for publishing.' })
+  rejectedAt!: string | null;
+
+  @ApiProperty({ nullable: true, type: String, description: 'Reason given when publishing was rejected.' })
+  rejectedReason!: string | null;
+
   @ApiProperty({ enum: Object.values(BusinessRole), description: 'Role of the authenticated user in this business.' })
   role!: BusinessRole;
 

@@ -38,6 +38,10 @@ export default function PlatformAdminPage() {
   const [users, setUsers] = useState(null);
   const [auditLogs, setAuditLogs] = useState(null);
   const [admins, setAdmins] = useState(null);
+  const [selectedBusiness, setSelectedBusiness] = useState(null);
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [selectedAdmin, setSelectedAdmin] = useState(null);
+  const [selectedAudit, setSelectedAudit] = useState(null);
 
   const [adminForm, setAdminForm] = useState({
     email: "",
@@ -147,6 +151,7 @@ export default function PlatformAdminPage() {
     try {
       await api.patch(`/platform/businesses/${id}/suspend`, { reason });
       await loadBusinesses();
+      if (selectedBusiness?.id === id) setSelectedBusiness(await api.get(`/platform/businesses/${id}`));
     } catch (e) {
       setError(e.message);
     }
@@ -156,6 +161,39 @@ export default function PlatformAdminPage() {
     try {
       await api.patch(`/platform/businesses/${id}/reactivate`, {});
       await loadBusinesses();
+      if (selectedBusiness?.id === id) setSelectedBusiness(await api.get(`/platform/businesses/${id}`));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function publishBusiness(id) {
+    try {
+      await api.post(`/platform/businesses/${id}/publish`, {});
+      await loadBusinesses();
+      setSelectedBusiness(await api.get(`/platform/businesses/${id}`));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function rejectBusiness(id) {
+    const reason = window.prompt("Reason for rejecting this business (required for audit):");
+    if (reason === null) return;
+    try {
+      await api.post(`/platform/businesses/${id}/reject`, { reason });
+      await loadBusinesses();
+      setSelectedBusiness(await api.get(`/platform/businesses/${id}`));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function unpublishBusiness(id) {
+    try {
+      await api.post(`/platform/businesses/${id}/unpublish`, {});
+      await loadBusinesses();
+      setSelectedBusiness(await api.get(`/platform/businesses/${id}`));
     } catch (e) {
       setError(e.message);
     }
@@ -167,6 +205,7 @@ export default function PlatformAdminPage() {
     try {
       await api.patch(`/platform/users/${id}/suspend`, { reason });
       await loadUsers();
+      if (selectedUser?.id === id) setSelectedUser(await api.get(`/platform/users/${id}`));
     } catch (e) {
       setError(e.message);
     }
@@ -176,6 +215,7 @@ export default function PlatformAdminPage() {
     try {
       await api.patch(`/platform/users/${id}/reactivate`, {});
       await loadUsers();
+      if (selectedUser?.id === id) setSelectedUser(await api.get(`/platform/users/${id}`));
     } catch (e) {
       setError(e.message);
     }
@@ -299,7 +339,7 @@ export default function PlatformAdminPage() {
     <div className="dash-shell">
       <aside className="dash-sidebar">
         <div className="dash-brand-row">
-          <Link href="/admin" className="dash-brand">
+          <Link href="/admin" className="dash-brand" aria-label="Platform administration">
             <span className="brand-mark qmark" aria-hidden="true">
               <svg viewBox="0 0 32 32" width="24" height="24" fill="none">
                 <circle cx="15" cy="15" r="8.5" stroke="currentColor" strokeWidth="3" />
@@ -307,13 +347,11 @@ export default function PlatformAdminPage() {
                 <circle cx="24.5" cy="8" r="2.2" fill="#ffcb7d" />
               </svg>
             </span>
-            QfromHome
           </Link>
         </div>
 
         <nav className="dash-nav">
           <div className="dash-nav-group">
-            <div className="dash-nav-title">Platform</div>
             {navItems.map((item) => (
               <button
                 key={item.key}
@@ -381,29 +419,53 @@ export default function PlatformAdminPage() {
                   </thead>
                   <tbody>
                     {businesses.businesses.map((b) => (
-                      <tr key={b.id}>
+                      <tr key={b.id} onClick={() => setSelectedBusiness(b)} style={{ cursor: "pointer" }} className={selectedBusiness?.id === b.id ? "selected-row" : ""}>
                         <td>{b.name}<br /><span className="muted">{b.slug}</span></td>
                         <td>{b.category?.name || "-"}</td>
                         <td>
-                          {b.suspended ? <span className="badge cancelled">suspended</span> : b.published ? <span className="badge confirmed">published</span> : <span className="badge">unpublished</span>}
+                          {b.suspended ? <span className="badge cancelled">suspended</span> : b.published ? <span className="badge confirmed">published</span> : b.rejected ? <span className="badge cancelled">rejected</span> : <span className="badge">unpublished</span>}
                         </td>
                         <td>{new Date(b.registrationDate).toLocaleDateString()}</td>
                         <td>{b.memberCount}</td>
                         <td>{b.appointmentCount}</td>
-                        <td>
-                          <div className="actions">
-                            {b.suspended ? (
-                              <button className="btn ghost small" onClick={() => reactivateBusiness(b.id)}>Reactivate</button>
-                            ) : (
-                              <button className="btn ghost small" onClick={() => suspendBusiness(b.id)}>Suspend</button>
-                            )}
-                          </div>
-                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+              {selectedBusiness && (
+                <div className="panel" style={{ marginTop: 16 }}>
+                  <div className="panel-head"><span className="step">Details</span><h2>{selectedBusiness.name}</h2></div>
+                  <div className="summary-row"><span className="muted">Slug</span><strong>{selectedBusiness.slug}</strong></div>
+                  <div className="summary-row"><span className="muted">Category</span><strong>{selectedBusiness.category?.name || "-"}</strong></div>
+                  <div className="summary-row"><span className="muted">Status</span><strong>{selectedBusiness.suspended ? "suspended" : selectedBusiness.published ? "published" : selectedBusiness.rejected ? "rejected" : "unpublished"}</strong></div>
+                  {selectedBusiness.rejectedReason && (
+                    <div className="summary-row"><span className="muted">Rejection reason</span><strong>{selectedBusiness.rejectedReason}</strong></div>
+                  )}
+                  {selectedBusiness.suspendedReason && (
+                    <div className="summary-row"><span className="muted">Suspension reason</span><strong>{selectedBusiness.suspendedReason}</strong></div>
+                  )}
+                  <div className="summary-row"><span className="muted">Registered</span><strong>{new Date(selectedBusiness.registrationDate).toLocaleString()}</strong></div>
+                  <div className="summary-row"><span className="muted">Members</span><strong>{selectedBusiness.memberCount}</strong></div>
+                  <div className="summary-row"><span className="muted">Appointments</span><strong>{selectedBusiness.appointmentCount}</strong></div>
+                  <div className="summary-row"><span className="muted">Created by</span><strong>{selectedBusiness.createdBy?.email || "-"}</strong></div>
+                  <div className="actions" style={{ marginTop: 12 }}>
+                    {selectedBusiness.suspended ? (
+                      <button className="btn ghost small" onClick={() => reactivateBusiness(selectedBusiness.id)}>Reactivate</button>
+                    ) : (
+                      <button className="btn ghost small" onClick={() => suspendBusiness(selectedBusiness.id)}>Suspend</button>
+                    )}
+                    {selectedBusiness.published ? (
+                      <button className="btn ghost small" onClick={() => unpublishBusiness(selectedBusiness.id)}>Unpublish</button>
+                    ) : (
+                      <>
+                        <button className="btn small" onClick={() => publishBusiness(selectedBusiness.id)}>Publish</button>
+                        <button className="btn ghost small" onClick={() => rejectBusiness(selectedBusiness.id)}>Reject</button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
             </section>
           )}
 
@@ -426,7 +488,7 @@ export default function PlatformAdminPage() {
                   </thead>
                   <tbody>
                     {users.users.map((u) => (
-                      <tr key={u.id}>
+                      <tr key={u.id} onClick={() => setSelectedUser(u)} style={{ cursor: "pointer" }} className={selectedUser?.id === u.id ? "selected-row" : ""}>
                         <td>{u.name || "-"}</td>
                         <td>{u.email}</td>
                         <td>{u.emailVerified ? "yes" : "no"}</td>
@@ -434,20 +496,32 @@ export default function PlatformAdminPage() {
                         <td>{u.suspended ? <span className="badge cancelled">suspended</span> : <span className="badge confirmed">active</span>}</td>
                         <td>{new Date(u.registrationDate).toLocaleDateString()}</td>
                         <td>{u.membershipCount}</td>
-                        <td>
-                          <div className="actions">
-                            {u.platformRole === "NONE" && (u.suspended ? (
-                              <button className="btn ghost small" onClick={() => reactivateUser(u.id)}>Reactivate</button>
-                            ) : (
-                              <button className="btn ghost small" onClick={() => suspendUser(u.id)}>Suspend</button>
-                            ))}
-                          </div>
-                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+              {selectedUser && (
+                <div className="panel" style={{ marginTop: 16 }}>
+                  <div className="panel-head"><span className="step">Details</span><h2>{selectedUser.name || selectedUser.email}</h2></div>
+                  <div className="summary-row"><span className="muted">Email</span><strong>{selectedUser.email}</strong></div>
+                  <div className="summary-row"><span className="muted">Verified</span><strong>{selectedUser.emailVerified ? "yes" : "no"}</strong></div>
+                  <div className="summary-row"><span className="muted">Platform role</span><strong>{selectedUser.platformRole}</strong></div>
+                  <div className="summary-row"><span className="muted">Status</span><strong>{selectedUser.suspended ? "suspended" : "active"}</strong></div>
+                  {selectedUser.suspendedReason && (
+                    <div className="summary-row"><span className="muted">Suspension reason</span><strong>{selectedUser.suspendedReason}</strong></div>
+                  )}
+                  <div className="summary-row"><span className="muted">Registered</span><strong>{new Date(selectedUser.registrationDate).toLocaleString()}</strong></div>
+                  <div className="summary-row"><span className="muted">Memberships</span><strong>{selectedUser.membershipCount}</strong></div>
+                  <div className="actions" style={{ marginTop: 12 }}>
+                    {selectedUser.platformRole === "NONE" && (selectedUser.suspended ? (
+                      <button className="btn ghost small" onClick={() => reactivateUser(selectedUser.id)}>Reactivate</button>
+                    ) : (
+                      <button className="btn ghost small" onClick={() => suspendUser(selectedUser.id)}>Suspend</button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </section>
           )}
 
@@ -567,7 +641,7 @@ export default function PlatformAdminPage() {
                   </thead>
                   <tbody>
                     {(admins?.admins || []).map((a) => (
-                      <tr key={a.id}>
+                      <tr key={a.id} onClick={() => setSelectedAdmin(a)} style={{ cursor: "pointer" }} className={selectedAdmin?.id === a.id ? "selected-row" : ""}>
                         <td>{a.name || "-"}</td>
                         <td>{a.email}</td>
                         <td>{a.role}</td>
@@ -586,6 +660,23 @@ export default function PlatformAdminPage() {
                   </tbody>
                 </table>
               </div>
+
+              {selectedAdmin && (
+                <div className="panel" style={{ marginTop: 16 }}>
+                  <div className="panel-head"><span className="step">Details</span><h2>{selectedAdmin.name || selectedAdmin.email}</h2></div>
+                  <div className="summary-row"><span className="muted">Email</span><strong>{selectedAdmin.email}</strong></div>
+                  <div className="summary-row"><span className="muted">Role</span><strong>{selectedAdmin.role}</strong></div>
+                  <div className="summary-row"><span className="muted">Status</span><strong>{selectedAdmin.suspended ? "suspended" : "active"}</strong></div>
+                  <div className="summary-row"><span className="muted">Permissions</span><strong>{selectedAdmin.permissions.join(", ")}</strong></div>
+                  <div className="summary-row"><span className="muted">Created</span><strong>{new Date(selectedAdmin.createdAt).toLocaleString()}</strong></div>
+                  {isSuperAdmin && (
+                    <div className="actions" style={{ marginTop: 12 }}>
+                      <button className="btn ghost small" onClick={() => startEditAdmin(selectedAdmin)}>Edit</button>
+                      <button className="btn ghost small" onClick={() => removeAdmin(selectedAdmin.id)}>Remove</button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {isSuperAdmin && (
                 <div className="panel" style={{ marginTop: 16 }}>
@@ -625,7 +716,7 @@ export default function PlatformAdminPage() {
                   </thead>
                   <tbody>
                     {auditLogs.logs.map((l) => (
-                      <tr key={l.id}>
+                      <tr key={l.id} onClick={() => setSelectedAudit(l)} style={{ cursor: "pointer" }} className={selectedAudit?.id === l.id ? "selected-row" : ""}>
                         <td>{new Date(l.createdAt).toLocaleString()}</td>
                         <td>{l.actor?.email || "-"}</td>
                         <td>{l.action}</td>
@@ -635,10 +726,22 @@ export default function PlatformAdminPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
-            </section>
-          )}
-      </main>
+                             </div>
+              {selectedAudit && (
+                <div className="panel" style={{ marginTop: 16 }}>
+                  <div className="panel-head"><span className="step">Details</span><h2>{selectedAudit.action}</h2></div>
+                  <div className="summary-row"><span className="muted">When</span><strong>{new Date(selectedAudit.createdAt).toLocaleString()}</strong></div>
+                  <div className="summary-row"><span className="muted">Actor</span><strong>{selectedAudit.actor?.email || "-"}</strong></div>
+                  <div className="summary-row"><span className="muted">Entity</span><strong>{selectedAudit.entityType}{selectedAudit.entityId ? ` · ${selectedAudit.entityId}` : ""}</strong></div>
+                  <div className="summary-row"><span className="muted">IP</span><strong>{selectedAudit.ipAddress || "-"}</strong></div>
+                  {selectedAudit.metadata && (
+                    <div className="summary-row"><span className="muted">Metadata</span><strong style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify(selectedAudit.metadata, null, 2)}</strong></div>
+                  )}
+                </div>
+              )}
+             </section>
+           )}
+       </main>
     </div>
   );
 }

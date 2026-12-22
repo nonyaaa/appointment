@@ -576,7 +576,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
   flex: 0 0 252px;
   background: var(--sidebar);
   color: var(--sidebar-fg);
-  padding: 18px 14px;
+  padding: 14px 10px;
   position: sticky;
   top: 0;
   height: 100vh;
@@ -596,14 +596,14 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .dash-biz select option { color: #0b1b2a; }
 .dash-biz-name { font-weight: 600; color: #fff; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dash-biz-meta { font-size: 11px; color: var(--sidebar-muted); }
-.dash-nav { display: grid; gap: 14px; flex: 1; }
-.dash-nav-group { display: grid; gap: 3px; }
+.dash-nav { display: grid; gap: 10px; flex: 1; }
+.dash-nav-group { display: grid; gap: 2px; }
 .dash-nav-title { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sidebar-muted); padding: 4px 10px; }
 .dash-link {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 12px;
+  padding: 7px 10px;
   border-radius: 10px;
   color: #c8d4e2;
   text-decoration: none;
