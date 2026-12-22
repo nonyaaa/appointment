@@ -12,3 +12,13 @@ npm run dev
 
 cd backend
 npm run start:dev
+
+------------------------------------------------------------------
+
+Platform admin site: http://localhost:3000/admin
+Staff site: http://localhost:3000/staff
+
+Run backend: cd backend && PORT=3001 npm run start:prod
+Run frontend: cd frontend && npm run dev
+
+Platform admin login: platform-admin@qfromhome.com / platform-admin-123
