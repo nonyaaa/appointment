@@ -10,4 +10,11 @@ export class UpdateProfileDto {
   @IsString()
   @Length(1, 120)
   name?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 32, nullable: true, example: '+1 555 123 4567' })
+  @IsOptional()
+  @Transform(normalizeOptionalString)
+  @IsString()
+  @Length(5, 32)
+  phone?: string | null;
 }

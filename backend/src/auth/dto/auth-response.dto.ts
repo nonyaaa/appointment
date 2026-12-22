@@ -15,6 +15,9 @@ export class UserResponseDto {
   @ApiProperty({ nullable: true, type: String, example: 'Hanna Tesfaye' })
   name!: string | null;
 
+  @ApiProperty({ nullable: true, type: String, example: '+1 555 123 4567' })
+  phone!: string | null;
+
   @ApiProperty({ nullable: true, type: String, format: 'date-time' })
   emailVerifiedAt!: string | null;
 

@@ -35,13 +35,16 @@ export function tokenFromEmail(text: string): string {
   return decodeURIComponent(match[1]);
 }
 
+export const TEST_PHONE = '+1 555 000 0000';
+
 export async function registerUser(
   context: TestApp,
   email: string,
   password: string = TEST_PASSWORD,
   name?: string,
+  phone: string = TEST_PHONE,
 ): Promise<request.Response> {
-  const payload: Record<string, string> = { email, password };
+  const payload: Record<string, string> = { email, password, phone };
   if (name) {
     payload.name = name;
   }

@@ -106,6 +106,7 @@ model User {
   email           String    @unique @db.VarChar(320)
   passwordHash    String    @map("password_hash") @db.VarChar(255)
   name            String?   @db.VarChar(120)
+  phone           String?   @db.VarChar(32)
   emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)

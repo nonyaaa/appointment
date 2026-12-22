@@ -43,7 +43,7 @@ describe('Authentication (e2e)', () => {
   it('registers a user with an Argon2id password hash and verifies email once', async () => {
     const response = await request(server(ctx))
       .post('/api/v1/auth/register')
-      .send({ email: ' Alice@Example.com ', password: TEST_PASSWORD, name: ' Alice ' });
+      .send({ email: ' Alice@Example.com ', password: TEST_PASSWORD, name: ' Alice ', phone: ' +1 555 010 0001 ' });
 
     expect(response.status).toBe(201);
     expect(response.body).toEqual({ message: expect.any(String) });

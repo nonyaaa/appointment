@@ -22,4 +22,10 @@ export class RegisterDto {
   @IsString()
   @Length(1, 120)
   name?: string;
+
+  @ApiProperty({ example: '+1 555 123 4567', maxLength: 32 })
+  @Transform(trimString)
+  @IsString()
+  @Length(5, 32)
+  phone!: string;
 }

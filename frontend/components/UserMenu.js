@@ -100,8 +100,26 @@ export default function UserMenu() {
       </button>
       {open && (
         <div className="user-dropdown" role="menu">
-          <Link href="/account" role="menuitem" onClick={() => setOpen(false)}>My account</Link>
-          <Link href="/account?tab=profile" role="menuitem" onClick={() => setOpen(false)}>Edit profile</Link>
+          <Link
+            href="/account"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              try { window.dispatchEvent(new Event("slotwise-open-account")); } catch {}
+            }}
+          >
+            My account
+          </Link>
+          <Link
+            href="/account?tab=profile"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              try { window.dispatchEvent(new Event("slotwise-open-profile")); } catch {}
+            }}
+          >
+            Edit profile
+          </Link>
           <button type="button" role="menuitem" onClick={handleLogout}>Log out</button>
         </div>
       )}

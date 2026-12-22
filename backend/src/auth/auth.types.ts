@@ -2,6 +2,7 @@ export interface UserResponse {
   id: string;
   email: string;
   name: string | null;
+  phone: string | null;
   emailVerifiedAt: string | null;
   createdAt: string;
 }

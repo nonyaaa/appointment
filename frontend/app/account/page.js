@@ -64,6 +64,17 @@ export default function AccountPage() {
       if (TABS.some((x) => x.key === t)) setTab(t);
     } catch {}
   }, []);
+
+  useEffect(() => {
+    function onProfile() { setTab("profile"); }
+    function onAccount() { setTab("upcoming"); }
+    window.addEventListener("slotwise-open-profile", onProfile);
+    window.addEventListener("slotwise-open-account", onAccount);
+    return () => {
+      window.removeEventListener("slotwise-open-profile", onProfile);
+      window.removeEventListener("slotwise-open-account", onAccount);
+    };
+  }, []);
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -89,6 +100,7 @@ export default function AccountPage() {
   const queueReqRef = useRef(0);
 
   const [profileName, setProfileName] = useState("");
+  const [profilePhone, setProfilePhone] = useState("");
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [profileMessage, setProfileMessage] = useState("");
@@ -100,6 +112,7 @@ export default function AccountPage() {
         const me = await fetchMe();
         setUser(me);
         setProfileName(me.name || "");
+        setProfilePhone(me.phone || "");
         const next = nextTarget();
         if (next) {
           window.location.replace(next);
@@ -187,6 +200,7 @@ export default function AccountPage() {
       const me = await fetchMe();
       setUser(me);
       setProfileName(me.name || "");
+        setProfilePhone(me.phone || "");
       setAppointments([]);
       try { window.dispatchEvent(new Event("slotwise-auth-changed")); } catch {}
     } catch (e) {
@@ -337,11 +351,16 @@ export default function AccountPage() {
       setProfileError("Enter at least 2 characters for your name.");
       return;
     }
+    if (profilePhone.trim().length > 0 && profilePhone.trim().length < 5) {
+      setProfileError("Enter a valid phone number.");
+      return;
+    }
     setProfileSaving(true);
     try {
-      const updated = await api.patch("/me", { name: profileName.trim() || null });
+      const updated = await api.patch("/me", { name: profileName.trim() || null, phone: profilePhone.trim() || null });
       setUser(updated);
       setProfileName(updated.name || "");
+      setProfilePhone(updated.phone || "");
       setProfileMessage("Profile updated.");
       try { window.dispatchEvent(new Event("slotwise-auth-changed")); } catch {}
     } catch (e) {
@@ -647,6 +666,18 @@ export default function AccountPage() {
               <span className="muted" style={{ fontSize: 12 }}>Used on booking confirmations and reminders.</span>
             </div>
             <div className="field">
+              <label htmlFor="profile-phone">Phone number</label>
+              <input
+                id="profile-phone"
+                type="tel"
+                value={profilePhone}
+                onChange={(e) => { setProfilePhone(e.target.value); setProfileError(""); setProfileMessage(""); }}
+                autoComplete="tel"
+                maxLength={32}
+              />
+              <span className="muted" style={{ fontSize: 12 }}>Used for reminders and bookings.</span>
+            </div>
+            <div className="field">
               <label htmlFor="profile-email">Email</label>
               <input id="profile-email" value={user.email} readOnly disabled />
               <span className="muted" style={{ fontSize: 12 }}>
@@ -664,6 +695,7 @@ export default function AccountPage() {
           <aside className="panel">
             <div className="panel-head"><span className="step">Account</span><h2>Account status</h2></div>
             <div className="summary-row"><span className="muted">Email</span><strong>{user.email}</strong></div>
+            <div className="summary-row"><span className="muted">Phone</span><strong>{user.phone || "—"}</strong></div>
             <div className="summary-row">
               <span className="muted">Email verified</span>
               <strong>{user.emailVerifiedAt ? "Yes" : "Not yet"}</strong>

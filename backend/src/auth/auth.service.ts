@@ -33,6 +33,7 @@ export function toUserResponse(user: User): UserResponse {
     id: user.id,
     email: user.email,
     name: user.name,
+    phone: user.phone,
     emailVerifiedAt: user.emailVerifiedAt ? user.emailVerifiedAt.toISOString() : null,
     createdAt: user.createdAt.toISOString(),
   };
@@ -58,7 +59,7 @@ export class AuthService {
       const passwordHash = await this.passwords.hash(dto.password);
       try {
         const user = await this.prisma.user.create({
-          data: { email: dto.email, passwordHash, name: dto.name ?? null },
+          data: { email: dto.email, passwordHash, name: dto.name ?? null, phone: dto.phone },
           select: { id: true, email: true },
         });
         await this.sendVerificationEmail(user);
@@ -109,13 +110,23 @@ export class AuthService {
     return toUserResponse(user);
   }
 
-  async updateMe(userId: string, dto: { name?: string | null }): Promise<UserResponse> {
-    const updated = await this.prisma.user.updateMany({
-      where: { id: userId },
-      data: dto.name !== undefined ? { name: dto.name ?? null } : {},
-    });
-    if (updated.count === 0) {
-      throw new ApiError(401, 'UNAUTHENTICATED', 'Authentication required.');
+  async updateMe(userId: string, dto: { name?: string | null; phone?: string | null }): Promise<UserResponse> {
+    const data: Prisma.UserUpdateInput = {};
+    if (dto.name !== undefined) {
+      data.name = dto.name ?? null;
+    }
+    if (dto.phone !== undefined) {
+      data.phone = dto.phone ?? null;
+    }
+    if (Object.keys(data).length > 0) {
+      try {
+        await this.prisma.user.update({ where: { id: userId }, data });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+          throw new ApiError(401, 'UNAUTHENTICATED', 'Authentication required.');
+        }
+        throw error;
+      }
     }
     return this.getMe(userId);
   }
